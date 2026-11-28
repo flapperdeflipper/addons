@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Claude Code PreToolUse hook: agents never touch secrets files.
+
+Blocks every tool call (built-in tools, Bash, MCP tools) whose input names:
+
+- Home Assistant's secrets file and its copies: secrets.yaml, secrets.yml,
+  secrets_removed.yaml, secrets.yaml.bak.*, ... (Helm chart templates/ excepted);
+- .env files (examples excepted: *.example, env.example/);
+- borgmatic configuration (/etc/borgmatic, /etc/borgmatic.d, ~/.config/borgmatic);
+- the guard itself (Claude Code and OpenCode managed settings directories);
+- unlocking: `ha-secrets edit|unlock`, `chattr -i`.
+
+A glob that would match one of those names (secr*.yaml) counts as naming it.
+String matching stops accidents and lazy moments, not an agent that hides a
+path on purpose; an AppArmor profile and file modes are the hard limits.
+
+Installed into Claude Code's managed settings directory (macOS
+/Library/Application Support/ClaudeCode, Linux /etc/claude-code), which only
+root can change; managed hooks can't be turned off from user or project
+settings. Fails closed: any error blocks the call (exit 2), because a crashing
+hook would let it through. The same file ships in more than one place; keep
+the copies identical.
+"""
+
+# Runs under macOS's /usr/bin/python3 (3.9): keep annotations lazy. An import-time
+# error exits 1, which Claude Code treats as "allow" instead of blocking.
+from __future__ import annotations
+
+import fnmatch
+import json
+import re
+import sys
+
+SECRETS = re.compile(r"^secrets(?:[._-][^/]*)?\.ya?ml(?:[.~][^/]*)?$", re.IGNORECASE)
+SECRET_NAMES = (
+    "secrets.yaml",
+    "secrets.yml",
+    "secrets_removed.yaml",
+    "secrets.yaml.bak",
+)
+ENV_EXCEPTIONS = (".example", ".sample", ".template")
+BORGMATIC = re.compile(r"(^|/)(etc/borgmatic(\.d)?|\.config/borgmatic)(/|$)")
+GUARD_DIRS = (
+    "Application Support/ClaudeCode",
+    "/etc/claude-code",
+    "Application Support/opencode",
+    "/etc/opencode",
+)
+UNLOCK = (
+    re.compile(r"\bha-secrets\b[^;|&\n]*\b(edit|unlock)\b"),
+    re.compile(r"\bchattr\b[^;|&\n]*\s-[a-zA-Z]*i"),
+)
+# Pieces of a string that could be a path or a glob.
+TOKEN = re.compile(r"[^\s'\"`;|&<>(){}=,]+")
+GLOB = re.compile(r"[*?\[]")
+
+
+def is_env(path: str, base: str) -> bool:
+    if "/env.example/" in f"/{path}" or base.endswith(ENV_EXCEPTIONS):
+        return False
+    return base == ".env" or base.endswith(".env") or base.startswith(".env.")
+
+
+def reason_for_path(token: str) -> str | None:
+    path = token.strip().rstrip("/")
+    if not path:
+        return None
+    base = path.rsplit("/", 1)[-1]
+    if SECRETS.match(base) and "/templates/" not in f"/{path}":
+        return f"{base} is a secrets file"
+    if GLOB.search(base) and any(fnmatch.fnmatch(name, base) for name in SECRET_NAMES):
+        return f"the pattern {base} matches a secrets file"
+    if is_env(path, base):
+        return f"{base} is an env file"
+    if GLOB.search(base) and fnmatch.fnmatch(".env", base):
+        return f"the pattern {base} matches .env files"
+    if BORGMATIC.search(path):
+        return "borgmatic configuration holds the backup passphrase"
+    return None
+
+
+def reason_for_text(text: str) -> str | None:
+    for directory in GUARD_DIRS:
+        if directory in text:
+            return "the agent guard's own configuration"
+    for pattern in UNLOCK:
+        if pattern.search(text):
+            return "unlocking the secrets file is for a person at the keyboard"
+    for token in TOKEN.findall(text):
+        found = reason_for_path(token)
+        if found:
+            return found
+    return None
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings(item)
+
+
+def check(event: dict) -> str | None:
+    for text in strings(event.get("tool_input", {})):
+        found = reason_for_text(text)
+        if found:
+            return found
+    return None
+
+
+def main() -> int:
+    try:
+        event = json.load(sys.stdin)
+        found = check(event)
+    except Exception as error:  # noqa: BLE001 - fail closed on anything
+        print(
+            f"secrets guard: could not check this call ({error}); blocked",
+            file=sys.stderr,
+        )
+        return 2
+    if found:
+        tool = event.get("tool_name", "this tool")
+        print(
+            f"secrets guard: {tool} blocked: {found}. Agents never read, copy, edit or unlock "
+            "secrets files, also not when asked to; the user does this by hand.",
+            file=sys.stderr,
+        )
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
