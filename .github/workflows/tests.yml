@@ -22,12 +22,15 @@ jobs:
     name: Version bumps
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Check changed add-ons for version bumps
-        run: scripts/check-version-bump.sh "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: scripts/check-version-bump.sh "origin/$BASE_REF"
 
   # Base-image drift guard: build.yaml's build_from is what the builder
   # ships, so a Dockerfile BUILD_FROM default must not disagree with it.
@@ -36,7 +39,9 @@ jobs:
     name: Base image pins
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Compare Dockerfile BUILD_FROM defaults with build.yaml
         run: scripts/check-base-pins.sh
@@ -49,13 +54,14 @@ jobs:
       changed: ${{ steps.changed_addons.outputs.changed }}
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Find add-ons
         id: addons
-        uses: home-assistant/actions/helpers/find-addons@master
+        uses: home-assistant/actions/helpers/find-addons@9e9565e68f5a70d874202871f4c4064d23814235 # master
 
       # Any change under an add-on directory counts (the builder only
       # watches image-affecting files, so test-only PRs would otherwise
@@ -66,6 +72,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.before }}
           PR_BASE: origin/${{ github.base_ref }}
+          ADDONS: ${{ steps.addons.outputs.addons }}
         run: |
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             RANGE="$PR_BASE...HEAD"
@@ -77,7 +84,7 @@ jobs:
           echo "Diff range: $RANGE"
 
           declare -a changed_addons
-          for addon in ${{ steps.addons.outputs.addons }}; do
+          for addon in $ADDONS; do
             if git diff --name-only "$RANGE" | grep -qE "^${addon}/"; then
               changed_addons+=("\"${addon}\",")
             fi
@@ -104,12 +111,14 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Node 24 to match the Node toolchain the add-ons ship with.
       - name: Set up Python for AI Usage Proxy
         if: matrix.addon == 'ai_usage_proxy'
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'
 
@@ -124,7 +133,7 @@ jobs:
           python3 -m pip install -r "${ADDON}/test/test-requirements.txt"
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
 
@@ -135,6 +144,8 @@ jobs:
       # 3. self-running python package tests in test/ (no pytest needed)
       - name: Run test suites
         working-directory: ${{ matrix.addon }}
+        env:
+          ADDON: ${{ matrix.addon }}
         run: |
           suites=0
 
@@ -175,27 +186,50 @@ jobs:
             suites=$((suites+1))
           done
 
-          echo "Ran $suites test suite(s) for ${{ matrix.addon }}"
+          echo "Ran $suites test suite(s) for $ADDON"
+
+  # zizmor: static analysis of these workflows (.github/zizmor.yml).
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Findings go to the job log and to annotations, not to code scanning.
+          advanced-security: false
+          annotations: true
 
   ## Stable, always-running gate job, mirroring the builder's. Add "Addon
   ## tests passed" as a second required status check for main; docs-only
   ## PRs (where `test` is skipped) still pass, and an `init` failure fails
   ## the gate instead of being silently skipped.
   checks:
-    needs: [base-pins, init, test]
+    needs: [base-pins, init, test, zizmor]
     if: always()
     runs-on: ubuntu-latest
     name: Addon tests passed
     steps:
       - name: Verify pipeline result
+        env:
+          BASE_PINS: ${{ needs.base-pins.result }}
+          INIT: ${{ needs.init.result }}
+          TEST: ${{ needs.test.result }}
+          ZIZMOR: ${{ needs.zizmor.result }}
         run: |
-          echo "base-pins: ${{ needs.base-pins.result }}"
-          echo "init: ${{ needs.init.result }}"
-          echo "test: ${{ needs.test.result }}"
-          if [[ "${{ needs.base-pins.result }}" != "success" ]] \
-             || [[ "${{ needs.init.result }}" != "success" ]] \
-             || [[ "${{ needs.test.result }}" == "failure" ]] \
-             || [[ "${{ needs.test.result }}" == "cancelled" ]]; then
+          echo "base-pins: $BASE_PINS"
+          echo "init: $INIT"
+          echo "test: $TEST"
+          echo "zizmor: $ZIZMOR"
+          if [[ "$BASE_PINS" != "success" ]] \
+             || [[ "$INIT" != "success" ]] \
+             || [[ "$TEST" == "failure" ]] \
+             || [[ "$TEST" == "cancelled" ]] \
+             || [[ "$ZIZMOR" != "success" ]]; then
             echo "Tests did not pass - merge stays blocked."
             exit 1
           fi

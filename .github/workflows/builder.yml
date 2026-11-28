@@ -14,9 +14,6 @@ on:
 
 permissions:
   contents: read
-  # Keyless cosign signing (builder --cosign) exchanges the workflow's GitHub
-  # OIDC token for a short-lived Fulcio certificate; no signing secrets exist.
-  id-token: write
 
 jobs:
   init:
@@ -27,13 +24,14 @@ jobs:
       changed: ${{ steps.changed_addons.outputs.changed }}
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Find add-ons
         id: addons
-        uses: home-assistant/actions/helpers/find-addons@master
+        uses: home-assistant/actions/helpers/find-addons@9e9565e68f5a70d874202871f4c4064d23814235 # master
 
       - name: Get changed add-ons
         id: changed_addons
@@ -41,6 +39,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.before }}
           PR_BASE: origin/${{ github.base_ref }}
+          ADDONS: ${{ steps.addons.outputs.addons }}
         run: |
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             RANGE="$PR_BASE...HEAD"
@@ -52,7 +51,7 @@ jobs:
           echo "Diff range: $RANGE"
 
           declare -a changed_addons
-          for addon in ${{ steps.addons.outputs.addons }}; do
+          for addon in $ADDONS; do
             for file in $MONITORED_FILES; do
               if git diff --name-only "$RANGE" | grep -qE "^${addon}/${file}(/|$)"; then
                 if [[ ! "${changed_addons[@]}" =~ "\"${addon}\"," ]]; then
@@ -76,6 +75,11 @@ jobs:
     runs-on: ubuntu-latest
     if: needs.init.outputs.changed == 'true'
     name: Build ${{ matrix.arch }} ${{ matrix.addon }} add-on
+    permissions:
+      contents: read
+      # Keyless cosign signing (builder --cosign) exchanges the workflow's GitHub
+      # OIDC token for a short-lived Fulcio certificate; no signing secrets exist.
+      id-token: write
     strategy:
       matrix:
         addon: ${{ fromJson(needs.init.outputs.changed_addons) }}
@@ -83,40 +87,50 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Get information
         id: info
-        uses: home-assistant/actions/helpers/info@master
+        uses: home-assistant/actions/helpers/info@9e9565e68f5a70d874202871f4c4064d23814235 # master
         with:
           path: "./${{ matrix.addon }}"
 
       - name: Check add-on
         id: check
+        env:
+          ARCHITECTURES: ${{ steps.info.outputs.architectures }}
+          ARCH: ${{ matrix.arch }}
+          ADDON: ${{ matrix.addon }}
         run: |
-          if [[ "${{ steps.info.outputs.architectures }}" =~ ${{ matrix.arch }} ]]; then
+          if [[ "$ARCHITECTURES" =~ $ARCH ]]; then
              echo "build_arch=true" >> "$GITHUB_OUTPUT";
            else
-             echo "${{ matrix.arch }} is not a valid arch for ${{ matrix.addon }}, skipping build";
+             echo "$ARCH is not a valid arch for $ADDON, skipping build";
           fi
 
       - name: Set build arguments
         if: steps.check.outputs.build_arch == 'true'
+        env:
+          # A fork PR picks its branch name: never expand it into the script.
+          HEAD_REF: ${{ github.head_ref }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ -z "${{ github.head_ref }}" ]] && [[ "${{ github.event_name }}" == "push" ]]; then
+          if [[ -z "$HEAD_REF" ]] && [[ "$EVENT_NAME" == "push" ]]; then
               echo "BUILD_ARGS=--docker-hub-check" >> $GITHUB_ENV;
           fi
 
       - name: Login to DockerHub
         if: env.BUILD_ARGS == '--docker-hub-check'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
 
       - name: Build ${{ matrix.addon }} add-on
         if: steps.check.outputs.build_arch == 'true'
-        uses: home-assistant/builder@2026.02.1
+        uses: home-assistant/builder@6cb4fd3d1338b6e22d0958a4bcb53e0965ea63b4 # 2026.02.1
         with:
           # --cosign: keyless-sign pushed images with the workflow's GitHub
           # OIDC identity. Signing runs only after the Docker Hub push
@@ -147,12 +161,15 @@ jobs:
     name: CI checks passed
     steps:
       - name: Verify pipeline result
+        env:
+          INIT: ${{ needs.init.result }}
+          BUILD: ${{ needs.build.result }}
         run: |
-          echo "init:  ${{ needs.init.result }}"
-          echo "build: ${{ needs.build.result }}"
-          if [[ "${{ needs.init.result }}" != "success" ]] \
-             || [[ "${{ needs.build.result }}" == "failure" ]] \
-             || [[ "${{ needs.build.result }}" == "cancelled" ]]; then
+          echo "init:  $INIT"
+          echo "build: $BUILD"
+          if [[ "$INIT" != "success" ]] \
+             || [[ "$BUILD" == "failure" ]] \
+             || [[ "$BUILD" == "cancelled" ]]; then
             echo "Pipeline did not pass - merge stays blocked."
             exit 1
           fi
