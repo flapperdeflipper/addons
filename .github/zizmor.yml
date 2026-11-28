@@ -1,0 +1,9 @@
+# zizmor (https://docs.zizmor.sh), run in CI by zizmorcore/zizmor-action.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Own repos: same owner, a branch ref is fine. Everything else is
+        # pinned to a commit SHA.
+        "flapperdeflipper/*": ref-pin
+        "*": hash-pin
