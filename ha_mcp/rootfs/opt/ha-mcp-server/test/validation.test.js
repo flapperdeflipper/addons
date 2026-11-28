@@ -109,8 +109,23 @@ describe("resolveConfigPath", () => {
   });
 
   it("allows an absolute path inside the config dir", () => {
-    const result = resolveConfigPath("/homeassistant/secrets.yaml", configDir);
-    expect(result).toBe("/homeassistant/secrets.yaml");
+    const result = resolveConfigPath("/homeassistant/configuration.yaml", configDir);
+    expect(result).toBe("/homeassistant/configuration.yaml");
+  });
+
+  it("rejects secrets files under any name or directory", () => {
+    for (const path of [
+      "secrets.yaml",
+      "/homeassistant/secrets.yaml",
+      "esphome/secrets.yaml",
+      "secrets.yml",
+      "secrets_removed.yaml",
+      "secrets.yaml.bak.1",
+      "Secrets.YAML",
+    ]) {
+      expect(resolveConfigPath(path, configDir)).toBeNull();
+    }
+    expect(resolveConfigPath("packages/external_secrets_notes.yaml", configDir)).toBe("/homeassistant/packages/external_secrets_notes.yaml");
   });
 
   it("rejects an absolute path outside the config dir", () => {

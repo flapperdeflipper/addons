@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+- **Changed** — secrets are names only. `esphome_secrets` lists names and
+  reports whether one exists (`list`, `exists`); `fingerprint`, `set` and
+  `update` are gone. `esphome_api_key` only reports whether a key resolves:
+  no SHA-256 fingerprint and no `set_secret` rotation.
+- **Changed** — `write_config_safe` and the ESPHome file tools refuse
+  `secrets.yaml` and its copies (`secrets.yml`, `secrets_*.yaml`,
+  `secrets.yaml.bak.*`) in any directory.
+
 ## 1.2.3
 
 - **Changed** — automated dependency update (Renovate).

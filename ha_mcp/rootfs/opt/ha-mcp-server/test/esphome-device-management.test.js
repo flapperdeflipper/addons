@@ -290,7 +290,9 @@ describe("ESPHome metadata, files, secrets, and keys", () => {
   it("confines companion YAML paths", () => {
     expect(validateESPHomeContainedPath("packages/common.yaml")).toBe("packages/common.yaml");
     expect(() => validateESPHomeContainedPath("../secrets.yaml")).toThrow(/parent-directory/);
-    expect(() => validateESPHomeContainedPath("secrets.yaml")).toThrow(/esphome_secrets/);
+    for (const name of ["secrets.yaml", "secrets.yml", "sub/secrets.yaml", "secrets_removed.yaml", "SECRETS.YAML"]) {
+      expect(() => validateESPHomeContainedPath(name)).toThrow(/off-limits/);
+    }
   });
 
   it("hash-guards companion updates and validates referencing devices afterward", async () => {
@@ -333,69 +335,39 @@ describe("ESPHome metadata, files, secrets, and keys", () => {
     })).rejects.toThrow(/resolves to, or duplicates, secrets.yaml/);
   });
 
-  it("returns a secrets fingerprint without exposing values", async () => {
-    const client = recordingClient((command) => command === "devices/get_config" ? "wifi_ssid: private\n" : []);
-    const result = await manageESPHomeSecrets(client, { action: "fingerprint" });
-    expect(result).toMatchObject({ values_redacted: true, sha256: sha256Text("wifi_ssid: private\n") });
-    expect(result).not.toHaveProperty("content");
+  it("lists secret names and answers whether one exists, never a value", async () => {
+    const client = recordingClient((command) => {
+      if (command === "config/get_secrets") return ["wifi_ssid", "api_key"];
+      throw new Error(`Unexpected command ${command}`);
+    });
+    expect(await manageESPHomeSecrets(client, { action: "list" })).toEqual({ keys: ["wifi_ssid", "api_key"] });
+    expect(await manageESPHomeSecrets(client, { action: "exists", key: "api_key" })).toEqual({ key: "api_key", exists: true });
+    expect(await manageESPHomeSecrets(client, { action: "exists", key: "nope" })).toEqual({ key: "nope", exists: false });
+    expect(client.calls.every((call) => call.command === "config/get_secrets")).toBe(true);
   });
 
-  it("previews shared encryption-secret impact without returning key material", async () => {
+  it("refuses every way to read, fingerprint or change secrets", async () => {
+    const client = recordingClient((command) => {
+      throw new Error(`Unexpected command ${command}`);
+    });
+    for (const action of ["fingerprint", "set", "update"]) {
+      await expect(manageESPHomeSecrets(client, { action, key: "wifi_ssid", value: "x" })).rejects.toThrow(/only list and exists/);
+    }
+    await expect(manageESPHomeApiKey(client, { action: "set_secret", configuration: "one.yaml" })).rejects.toThrow(/only status/);
+    expect(client.calls).toHaveLength(0);
+  });
+
+  it("reports whether a device API key resolves, without the key or its hash", async () => {
     const key = Buffer.alloc(32, 1).toString("base64");
-    const client = recordingClient((command) => command === "yaml/search"
-      ? [{ configuration: "one.yaml" }, { configuration: "two.yaml" }]
-      : command === "devices/list"
-        ? { configured: [], importable: [] }
-      : null);
-    const preview = await manageESPHomeApiKey(client, {
-      action: "set_secret",
-      secretKey: "api_encryption_key",
-      key,
-    });
-    expect(preview).toMatchObject({ applied: false, affected_configurations: ["one.yaml", "two.yaml"] });
-  });
-
-  it("requires the current key fingerprint and exact confirmation before rotation", async () => {
-    const oldKey = Buffer.alloc(32, 1).toString("base64");
-    const newKey = Buffer.alloc(32, 2).toString("base64");
     const client = recordingClient((command) => {
-      if (command === "yaml/search") return [{ configuration: "one.yaml" }];
       if (command === "devices/list") return { configured: [{ configuration: "one.yaml" }] };
-      if (command === "devices/get_api_key") return { key: oldKey };
-      if (command === "config/set_secret") return { created: false };
+      if (command === "devices/get_api_key") return { key };
       throw new Error(`Unexpected command ${command}`);
     });
-    await expect(manageESPHomeApiKey(client, {
-      action: "set_secret",
-      secretKey: "api_key",
-      key: newKey,
-      expectedKeySha256: sha256Text(oldKey),
-      confirmation: "wrong",
-      apply: true,
-    })).rejects.toThrow(/confirmation must exactly equal/);
-    expect(client.calls.some((call) => call.command === "config/set_secret")).toBe(false);
-  });
-
-  it("can select a package-only API-key impact group by fingerprint", async () => {
-    const oldKey = Buffer.alloc(32, 3).toString("base64");
-    const fingerprint = sha256Text(oldKey);
-    const client = recordingClient((command) => {
-      if (command === "yaml/search") return [];
-      if (command === "devices/list") return { configured: [{ configuration: "package-node.yaml" }] };
-      if (command === "devices/get_api_key") return { key: oldKey };
-      throw new Error(`Unexpected command ${command}`);
-    });
-    const preview = await manageESPHomeApiKey(client, {
-      action: "set_secret",
-      secretKey: "package_api_key",
-      key: Buffer.alloc(32, 4).toString("base64"),
-      expectedKeySha256: fingerprint,
-    });
-    expect(preview).toMatchObject({
-      ready_to_apply: true,
-      impact_complete: true,
-      affected_configurations: ["package-node.yaml"],
-    });
+    const result = await manageESPHomeApiKey(client, { action: "status", configuration: "one.yaml" });
+    expect(result).toEqual({ configuration: "one.yaml", configured: true });
+    expect(JSON.stringify(result)).not.toContain(key);
+    expect(JSON.stringify(result)).not.toContain(sha256Text(key));
   });
 });
 

@@ -82,8 +82,6 @@ const MUTATING_TOOLS = [
   { name: "esphome_device_lifecycle", arguments: { action: "archive", configuration: "sensor.yaml", expected_sha256: "0".repeat(64), apply: true } },
   { name: "esphome_device_metadata", arguments: { action: "set_labels", configuration: "sensor.yaml", label_ids: [], apply: true } },
   { name: "esphome_file", arguments: { action: "update", path: "packages/common.yaml", content: "sensor: []\n", expected_sha256: "0".repeat(64), apply: true } },
-  { name: "esphome_secrets", arguments: { action: "set", key: "wifi_ssid", value: "secret", apply: true } },
-  { name: "esphome_api_key", arguments: { action: "set_secret", secret_key: "api_key", key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", apply: true } },
   { name: "esphome_history", arguments: { action: "restore", path: "sensor.yaml", expected_sha256: "0".repeat(64), apply: true } },
   { name: "esphome_firmware", arguments: { action: "install", configuration: "sensor.yaml", apply: true } },
   { name: "esphome_serial", arguments: { action: "install", port: "COM3", configuration: "sensor.yaml", apply: true } },

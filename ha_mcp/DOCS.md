@@ -12,14 +12,21 @@ CLIs, and the configuration directory.
 
 Every tool except the ones that write configuration files: Home Assistant's
 YAML (`write_config_safe`) and ESPHome's device YAML (create, update,
-migrate, companion files, restore from history, clone or rename, metadata,
-API keys). The idea: the configuration lives in git and a merge deploys it,
+migrate, companion files, restore from history, clone or rename, metadata).
+The idea: the configuration lives in git and a merge deploys it,
 so changes go through pull requests. Everything that acts at runtime stays:
 service calls, events, to-do lists, MQTT, dashboards through hab, updates,
 ESPHome compile, upload and flashing, logs and diagnostics. The
 configuration directory is mapped read-only.
 
 A refused tool answers with a message that points at the repository.
+
+## Secrets
+
+No tool reads, fingerprints or changes a secret, in any profile:
+`esphome_secrets` lists names and says whether one exists, `esphome_api_key`
+says whether a device's key resolves, and every file tool refuses
+`secrets.yaml` and its copies. Secrets are edited by hand on the host.
 
 ## Configuration
 

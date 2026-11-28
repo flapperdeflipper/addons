@@ -57,7 +57,7 @@ const CONFIGURATION_TOOL_NAMES = [
 
 // Tools that write configuration files: Home Assistant's YAML and the
 // ESPHome device YAML (create, update, migrate, companion files, restores
-// from history, clone/rename, metadata and API-key edits). Where the config
+// from history, clone/rename, metadata edits). Where the config
 // lives in git and a merge deploys it, those changes go through pull
 // requests instead; everything that acts at runtime stays.
 const CONFIG_WRITE_TOOL_NAMES = [
@@ -69,7 +69,6 @@ const CONFIG_WRITE_TOOL_NAMES = [
   "esphome_history",
   "esphome_device_lifecycle",
   "esphome_device_metadata",
-  "esphome_api_key",
 ];
 
 export const TOOL_PROFILES = Object.freeze({

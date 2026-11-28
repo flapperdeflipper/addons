@@ -175,7 +175,7 @@ function validateHostname(name, field = "new_name") {
   return name;
 }
 
-export function validateESPHomeContainedPath(filePath, { allowSecrets = false } = {}) {
+export function validateESPHomeContainedPath(filePath) {
   if (typeof filePath !== "string" || filePath !== filePath.trim() || !filePath) {
     throw new Error("path must be a non-empty config-root-relative path");
   }
@@ -187,8 +187,9 @@ export function validateESPHomeContainedPath(filePath, { allowSecrets = false } 
     throw new Error("path cannot contain empty, current-directory, or parent-directory segments");
   }
   if (!/\.ya?ml$/i.test(filePath)) throw new Error("path must end with .yaml or .yml");
-  if (!allowSecrets && segments.at(-1).toLowerCase() === "secrets.yaml") {
-    throw new Error("Use esphome_secrets for secrets.yaml");
+  // Secrets files are never read or written through this server, under any name.
+  if (/^secrets([._-][^/]*)?\.ya?ml$/i.test(segments.at(-1))) {
+    throw new Error("secrets files are off-limits; esphome_secrets lists names and reports whether a key exists");
   }
   return filePath;
 }
@@ -523,12 +524,10 @@ export async function manageESPHomeFile(client, {
   content,
   expectedSha256,
   apply = false,
-  allowSecrets = false,
-  allowWipe = false,
 }) {
-  filePath = validateESPHomeContainedPath(filePath, { allowSecrets });
+  filePath = validateESPHomeContainedPath(filePath);
   const original = await readFile(client, filePath);
-  if (!allowSecrets) await assertSeparateFromSecrets(client, filePath, original);
+  await assertSeparateFromSecrets(client, filePath, original);
   if (action === "read") {
     const masked = maskESPHomeSensitiveText(original.content);
     return {
@@ -538,14 +537,12 @@ export async function manageESPHomeFile(client, {
     };
   }
   if (action !== "update") throw new Error(`Unsupported file action: ${action}`);
-  if (!allowSecrets) content = restoreESPHomeSensitivePlaceholders(content, original.content);
-  validateTextContent(content, { allowEmpty: allowSecrets && allowWipe });
+  content = restoreESPHomeSensitivePlaceholders(content, original.content);
+  validateTextContent(content);
   requireExpectedHash(expectedSha256, original.sha256, filePath);
 
   const candidateSha256 = sha256Text(content);
-  const references = allowSecrets
-    ? configuredDevices(await listDevices(client)).map((item) => item.configuration)
-    : await affectedConfigurations(client, filePath);
+  const references = await affectedConfigurations(client, filePath);
   const preview = {
     action,
     path: filePath,
@@ -560,9 +557,7 @@ export async function manageESPHomeFile(client, {
 
   const latest = await readFile(client, filePath);
   requireExpectedHash(original.sha256, latest.sha256, filePath);
-  const args = { configuration: filePath, content };
-  if (allowSecrets) args.allow_wipe = Boolean(allowWipe);
-  await client.command("devices/update_config", args);
+  await client.command("devices/update_config", { configuration: filePath, content });
   const persisted = await readFile(client, filePath);
   if (persisted.sha256 !== candidateSha256) {
     throw new Error(`${filePath} changed concurrently after the write; automatic recovery was not attempted`);
@@ -578,137 +573,27 @@ export async function manageESPHomeFile(client, {
   };
 }
 
-export async function manageESPHomeSecrets(client, {
-  action,
-  key,
-  value,
-  overwrite = true,
-  content,
-  expectedSha256,
-  allowWipe = false,
-  apply = false,
-}) {
+// Secret names only: agents may learn which keys exist, never a value, a
+// fingerprint of one, or a way to change one. The user edits secrets.yaml by hand.
+export async function manageESPHomeSecrets(client, { action, key }) {
   if (action === "list") return { keys: await client.command("config/get_secrets") };
-  if (action === "fingerprint") {
-    const source = await readFile(client, "secrets.yaml");
-    return { path: source.path, bytes: source.bytes, sha256: source.sha256, values_redacted: true };
-  }
-  if (action === "set") {
+  if (action === "exists") {
     if (typeof key !== "string" || !/^[A-Za-z_]\w*$/.test(key)) throw new Error("key must be an identifier-shaped secret name");
-    if (typeof value !== "string") throw new Error("value is required");
     const keys = await client.command("config/get_secrets");
-    const exists = Array.isArray(keys) && keys.includes(key);
-    if (!apply) return { action, key, exists, overwrite, applied: false, ready_to_apply: overwrite || !exists };
-    const result = await client.command("config/set_secret", { key, value, overwrite: Boolean(overwrite) });
-    return { action, key, existed: exists, applied: true, result };
+    return { key, exists: Array.isArray(keys) && keys.includes(key) };
   }
-  if (action === "update") {
-    return manageESPHomeFile(client, {
-      action: "update",
-      filePath: "secrets.yaml",
-      content,
-      expectedSha256,
-      apply,
-      allowSecrets: true,
-      allowWipe,
-    });
-  }
-  throw new Error(`Unsupported secrets action: ${action}`);
+  throw new Error(`Unsupported secrets action: ${action} (only list and exists; secrets are edited by hand)`);
 }
 
-function validateApiKey(key) {
-  if (typeof key !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(key)) {
-    throw new Error("key must be canonical base64 for exactly 32 bytes");
+// Whether a device's API key resolves, nothing more: no key, no fingerprint,
+// no rotation (that writes secrets.yaml, which agents never do).
+export async function manageESPHomeApiKey(client, { action, configuration }) {
+  if (action !== "status") {
+    throw new Error(`Unsupported API key action: ${action} (only status; keys are rotated by hand)`);
   }
-  const decoded = Buffer.from(key, "base64");
-  if (decoded.length !== 32 || decoded.toString("base64") !== key) {
-    throw new Error("key must be canonical base64 for exactly 32 bytes");
-  }
-  return key;
-}
-
-export async function manageESPHomeApiKey(client, {
-  action,
-  configuration,
-  secretKey,
-  key,
-  expectedKeySha256,
-  confirmation,
-  apply = false,
-}) {
-  if (action === "status") {
-    await requireConfiguredDevice(client, configuration);
-    const result = await client.command("devices/get_api_key", { configuration });
-    const resolvedKey = typeof result?.key === "string" ? result.key : "";
-    return {
-      configuration,
-      configured: Boolean(resolvedKey),
-      key_sha256: resolvedKey ? sha256Text(resolvedKey) : null,
-      key_redacted: true,
-    };
-  }
-  if (action === "set_secret") {
-    if (typeof secretKey !== "string" || !/^[A-Za-z_]\w*$/.test(secretKey)) {
-      throw new Error("secret_key must be an identifier-shaped secrets.yaml key");
-    }
-    validateApiKey(key);
-    const directReferences = await affectedConfigurations(client, `!secret ${secretKey}`);
-    const allDevices = configuredDevices(await listDevices(client));
-    const fingerprintGroups = new Map();
-    for (const device of allDevices) {
-      const current = await client.command("devices/get_api_key", { configuration: device.configuration });
-      if (!current?.key) continue;
-      const fingerprint = sha256Text(current.key);
-      if (!fingerprintGroups.has(fingerprint)) fingerprintGroups.set(fingerprint, []);
-      fingerprintGroups.get(fingerprint).push(device.configuration);
-    }
-    const directFingerprints = new Set();
-    for (const configuration of directReferences) {
-      for (const [fingerprint, configurations] of fingerprintGroups) {
-        if (configurations.includes(configuration)) directFingerprints.add(fingerprint);
-      }
-    }
-    const uniqueFingerprints = [...directFingerprints];
-    const requestedFingerprint = /^[a-f0-9]{64}$/i.test(expectedKeySha256 || "")
-      ? expectedKeySha256.toLowerCase()
-      : null;
-    const selectedFingerprint = uniqueFingerprints.length === 1
-      ? uniqueFingerprints[0]
-      : requestedFingerprint && fingerprintGroups.has(requestedFingerprint)
-        ? requestedFingerprint
-        : null;
-    const affected = selectedFingerprint ? fingerprintGroups.get(selectedFingerprint) : directReferences;
-    const impactComplete = Boolean(selectedFingerprint)
-      && directReferences.every((configuration) => affected.includes(configuration));
-    const preview = {
-      action,
-      secret_key: secretKey,
-      direct_reference_configurations: directReferences,
-      affected_configurations: affected,
-      current_key_sha256: selectedFingerprint,
-      consistent_current_key: Boolean(selectedFingerprint),
-      impact_complete: impactComplete,
-      available_key_groups: [...fingerprintGroups].map(([keySha256, configurations]) => ({
-        key_sha256: keySha256,
-        configurations,
-      })),
-    };
-    if (!apply) return { ...preview, applied: false, ready_to_apply: impactComplete };
-    if (!impactComplete) throw new Error("Select one complete resolved API-key fingerprint group before rotation");
-    if (confirmation !== `ROTATE ${secretKey}`) throw new Error(`confirmation must exactly equal ROTATE ${secretKey}`);
-    if (selectedFingerprint !== requestedFingerprint) {
-      throw new Error("expected_key_sha256 must match the selected current key fingerprint from preview");
-    }
-    const result = await client.command("config/set_secret", { key: secretKey, value: key, overwrite: true });
-    return {
-      ...preview,
-      applied: true,
-      result,
-      firmware_reinstall_required: affected,
-      home_assistant_key_update_required: true,
-    };
-  }
-  throw new Error(`Unsupported API key action: ${action}`);
+  await requireConfiguredDevice(client, configuration);
+  const result = await client.command("devices/get_api_key", { configuration });
+  return { configuration, configured: typeof result?.key === "string" && result.key.length > 0 };
 }
 
 export async function manageESPHomeHistory(client, {

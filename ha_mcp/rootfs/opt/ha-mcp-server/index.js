@@ -3573,44 +3573,33 @@ const TOOLS = [
   },
   {
     name: "esphome_secrets",
-    title: "Manage ESPHome Secrets",
-    description: "List secret names, return a value-redacted secrets.yaml fingerprint, set one secret, or preview/apply a whole-file hash-guarded update. Secret values are never returned or logged; writes default to preview.",
+    title: "ESPHome Secret Names",
+    description: "List the secret names in secrets.yaml, or report whether one name exists. Never returns, fingerprints or changes a value: the user edits secrets.yaml by hand.",
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["list", "fingerprint", "set", "update"] },
-        key: { type: "string" },
-        value: { type: "string" },
-        overwrite: { type: "boolean" },
-        content: { type: "string" },
-        expected_sha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
-        allow_wipe: { type: "boolean", description: "Permit an empty secrets.yaml during whole-file update" },
-        apply: { type: "boolean" },
+        action: { type: "string", enum: ["list", "exists"] },
+        key: { type: "string", description: "Secret name, for action exists" },
       },
       required: ["action"],
       additionalProperties: false,
     },
-    annotations: { readOnly: false, idempotent: false },
+    annotations: { readOnly: true, idempotent: true },
   },
   {
     name: "esphome_api_key",
-    title: "Manage ESPHome API Encryption Keys",
-    description: "Report whether a device API key resolves, with only a SHA-256 fingerprint, or preview/apply replacement of a secrets.yaml key used by one or more devices. Raw keys are never returned. Shared-secret replacement requires firmware reinstall and matching Home Assistant key updates.",
+    title: "ESPHome API Key Status",
+    description: "Report whether a device's API encryption key resolves (configured yes/no). Never returns or fingerprints the key, and never rotates it: that changes secrets.yaml, which the user does by hand.",
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["status", "set_secret"] },
+        action: { type: "string", enum: ["status"] },
         configuration: { type: "string" },
-        secret_key: { type: "string" },
-        key: { type: "string", description: "Canonical base64 encoding of exactly 32 bytes" },
-        expected_key_sha256: { type: "string", pattern: "^[A-Fa-f0-9]{64}$" },
-        confirmation: { type: "string", description: "Rotation requires exactly ROTATE <secret_key>" },
-        apply: { type: "boolean" },
       },
-      required: ["action"],
+      required: ["action", "configuration"],
       additionalProperties: false,
     },
-    annotations: { readOnly: false, idempotent: false },
+    annotations: { readOnly: true, idempotent: true },
   },
   {
     name: "esphome_history",
@@ -6339,12 +6328,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await withESPHomeDeviceBuilder((client) => manageESPHomeSecrets(client, {
           action: args.action,
           key: args.key,
-          value: args.value,
-          overwrite: args.overwrite ?? true,
-          content: args.content,
-          expectedSha256: args.expected_sha256,
-          allowWipe: args.allow_wipe ?? false,
-          apply: args.apply ?? false,
         }));
         return makeCompatibleResponse({
           content: [createJsonTextContent(sanitizeESPHomeResult(result), { audience: ["assistant"], priority: 1 })],
@@ -6355,11 +6338,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await withESPHomeDeviceBuilder((client) => manageESPHomeApiKey(client, {
           action: args.action,
           configuration: args.configuration,
-          secretKey: args.secret_key,
-          key: args.key,
-          expectedKeySha256: args.expected_key_sha256,
-          confirmation: args.confirmation,
-          apply: args.apply ?? false,
         }));
         return makeCompatibleResponse({
           content: [createJsonTextContent(sanitizeESPHomeResult(result), { audience: ["assistant"], priority: 1 })],
