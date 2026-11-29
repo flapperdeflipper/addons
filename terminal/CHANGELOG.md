@@ -1,3 +1,7 @@
+## 2.2.2
+
+- **Fixed** — the agent guard hook treats only the installed system directories as its own configuration, so this add-on's own copy of the guard files in the repository is an ordinary file again.
+
 ## 2.2.1
 
 - **Fixed** — the agent guard hook only checks the paths a tool touches (and the whole command for Bash), not the content of files being written, so documents that mention a secrets file can be written; and an everyday glob (a bare star, `build/` star) no longer counts as aiming at a secrets file.
