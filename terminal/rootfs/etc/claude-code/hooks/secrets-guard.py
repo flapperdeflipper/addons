@@ -40,11 +40,12 @@ SECRET_NAMES = (
 )
 ENV_EXCEPTIONS = (".example", ".sample", ".template")
 BORGMATIC = re.compile(r"(^|/)(etc/borgmatic(\.d)?|\.config/borgmatic)(/|$)")
-GUARD_DIRS = (
-    "Application Support/ClaudeCode",
-    "/etc/claude-code",
-    "Application Support/opencode",
-    "/etc/opencode",
+# The installed guard: the real system directories only, as absolute paths
+# (not a repository path such as terminal/rootfs/etc/claude-code, which is
+# edited by pull request like any other file).
+GUARD_DIRS = re.compile(
+    r"(?<![\w.~/-])(/Library/Application Support/(ClaudeCode|opencode)"
+    r"|/etc/(claude-code|opencode))(?=[/\s'\"]|$)"
 )
 UNLOCK = (
     re.compile(r"\bha-secrets\b[^;|&\n]*\b(edit|unlock)\b"),
@@ -99,9 +100,8 @@ def reason_for_path(token: str) -> str | None:
 
 
 def reason_for_text(text: str) -> str | None:
-    for directory in GUARD_DIRS:
-        if directory in text:
-            return "the agent guard's own configuration"
+    if GUARD_DIRS.search(text):
+        return "the agent guard's own configuration"
     for pattern in UNLOCK:
         if pattern.search(text):
             return "unlocking the secrets file is for a person at the keyboard"
