@@ -5,7 +5,7 @@
  * safe path resolution within the HA config directory.
  */
 
-import { isAbsolute, join, normalize } from "node:path/posix";
+import { basename, isAbsolute, join, normalize } from "node:path/posix";
 
 /** Default HA config directory (can be overridden for testing) */
 const DEFAULT_CONFIG_DIR = "/homeassistant";
@@ -127,6 +127,12 @@ export function resolveConfigPath(filePath, configDir = DEFAULT_CONFIG_DIR) {
   const relativePath = normalized.substring(configDir.length + 1);
   const blocked = [".storage", ".cloud", "deps", "tts", "__pycache__"];
   if (blocked.some(dir => relativePath.startsWith(dir + "/") || relativePath === dir)) {
+    return null;
+  }
+
+  // Secrets files (secrets.yaml, esphome/secrets.yaml, secrets.yaml.bak, ...)
+  // are never written through this server: the user edits them by hand.
+  if (/^secrets([._-][^/]*)?\.ya?ml([.~][^/]*)?$/i.test(basename(normalized))) {
     return null;
   }
 
