@@ -1,3 +1,7 @@
+## 2.2.1
+
+- **Fixed** — the agent guard hook only checks the paths a tool touches (and the whole command for Bash), not the content of files being written, so documents that mention a secrets file can be written; and an everyday glob (a bare star, `build/` star) no longer counts as aiming at a secrets file.
+
 ## 2.2.0
 
 - **Added** — an AppArmor profile: nothing in the container can read, copy, link, edit or delete `secrets.yaml` or a copy of it under `/homeassistant`, also not as root. Everything else Docker's default profile allows stays allowed.
