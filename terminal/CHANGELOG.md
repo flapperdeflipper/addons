@@ -1,3 +1,8 @@
+## 2.2.0
+
+- **Added** — an AppArmor profile: nothing in the container can read, copy, link, edit or delete `secrets.yaml` or a copy of it under `/homeassistant`, also not as root. Everything else Docker's default profile allows stays allowed.
+- **Added** — the agent secrets guard: a Claude Code managed hook (`/etc/claude-code/`) that blocks tool calls naming secrets files, `.env` files or borgmatic configs, and OpenCode deny policies (`/etc/opencode/`).
+
 ## 2.1.1
 
 - **Changed** — automated dependency update (Renovate).

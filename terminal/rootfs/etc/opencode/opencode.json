@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "policies": [
+    { "action": "tool.use", "resource": "*secrets.yaml*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*secrets.yml*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*secrets_*.yaml*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*.env", "effect": "deny" },
+    { "action": "tool.use", "resource": "*.env *", "effect": "deny" },
+    { "action": "tool.use", "resource": "*/.env.*", "effect": "deny" },
+    { "action": "tool.use", "resource": "* .env.*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*etc/borgmatic*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*.config/borgmatic*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*Application Support/ClaudeCode*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*/etc/claude-code*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*Application Support/opencode*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*/etc/opencode*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*ha-secrets edit*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*ha-secrets unlock*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*chattr *-*i*", "effect": "deny" }
+  ]
+}

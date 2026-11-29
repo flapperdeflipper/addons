@@ -1,0 +1,37 @@
+#include <tunables/global>
+
+# The terminal is a general-purpose shell, so the profile allows what
+# Docker's default profile allows, with one addition: nothing in this
+# container can read, copy, link, edit or delete Home Assistant's secrets
+# file or a copy of it, also not as root. Secrets are edited on the host.
+profile terminal flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  file,
+  network,
+  capability,
+  signal,
+  unix,
+  ptrace (trace,read,tracedby,readby) peer=@{profile_name},
+
+  # secrets.yaml, esphome/secrets.yaml, secrets.yml, secrets_removed.yaml,
+  # secrets.yaml.bak.*, ... anywhere under the mapped config directory.
+  deny /homeassistant/{,**/}secrets*.y*ml* rwlkmx,
+  # A hard link is a second name for the same file, and AppArmor checks the
+  # name: without this rule, ln secrets.yaml x.yaml && cat x.yaml would work.
+  deny link /** -> /homeassistant/{,**/}secrets*.y*ml*,
+  # Raw disk access would bypass path rules. The device cgroup already refuses
+  # it (Operation not permitted); this keeps it so if that ever changes.
+  deny /dev/{sd*,nvme*,mmcblk*,dm-*,md*,vd*,xvd*,mapper/**} rwklx,
+
+  # As in Docker's default profile.
+  deny mount,
+  deny /proc/kcore rwklx,
+  deny /proc/sysrq-trigger rwklx,
+  deny /sys/firmware/** rwklx,
+
+  # runc/docker stops the container by signalling PID 1; without receive
+  # permission docker stop escalates straight to SIGKILL.
+  signal (receive) peer=unconfined,
+  signal (receive) peer=runc,
+}
