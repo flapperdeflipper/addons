@@ -61,11 +61,30 @@ def is_env(path: str, base: str) -> bool:
     return base == ".env" or base.endswith(".env") or base.startswith(".env.")
 
 
+def targeted(base: str) -> bool:
+    """A glob aims at a secrets or env file when its literal start is the
+    start of such a name (secr..., s..., dot-e...) or its letters spell
+    ecret or env."""
+    prefix = re.split(r"[*?\[]", base, maxsplit=1)[0].lower()
+    letters = re.sub(r"\[[^\]]*\]|[*?]", "", base).lower()
+    if "ecret" in letters or "env" in letters:
+        return True
+    if not prefix:
+        return False
+    return "secrets".startswith(prefix) or (
+        prefix[0] == "." and "env".startswith(prefix[1:])
+    )
+
+
 def reason_for_path(token: str) -> str | None:
     path = token.strip().rstrip("/")
     if not path:
         return None
     base = path.rsplit("/", 1)[-1]
+    if GLOB.search(base) and not targeted(base):
+        # A glob that doesn't aim at a secrets or env name (bare star,
+        # build/ star, star-dot-yaml, ${p%/ star}) is everyday shell: ignore it.
+        base = GLOB.sub("", base)
     if SECRETS.match(base) and "/templates/" not in f"/{path}":
         return f"{base} is a secrets file"
     if GLOB.search(base) and any(fnmatch.fnmatch(name, base) for name in SECRET_NAMES):
@@ -104,8 +123,31 @@ def strings(value):
             yield from strings(item)
 
 
+# Built-in tools: only the fields that name what the tool touches. Content
+# (Write's content, Edit's strings) may mention a secrets file freely; a
+# document about secrets is not a secret. Bash: the whole command. Anything
+# else (MCP tools, unknown tools): every string, since its fields are unknown.
+PATH_FIELDS = {
+    "Read": ("file_path",),
+    "Write": ("file_path",),
+    "Edit": ("file_path",),
+    "MultiEdit": ("file_path",),
+    "NotebookEdit": ("notebook_path",),
+    "Grep": ("path", "glob"),
+    "Glob": ("pattern", "path"),
+    "LS": ("path",),
+    "Bash": ("command",),
+}
+
+
 def check(event: dict) -> str | None:
-    for text in strings(event.get("tool_input", {})):
+    tool_input = event.get("tool_input", {})
+    fields = PATH_FIELDS.get(event.get("tool_name", ""))
+    if fields is None:
+        texts = strings(tool_input)
+    else:
+        texts = (tool_input[f] for f in fields if isinstance(tool_input.get(f), str))
+    for text in texts:
         found = reason_for_text(text)
         if found:
             return found
