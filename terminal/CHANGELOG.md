@@ -1,3 +1,7 @@
+## 2.2.3
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 2.2.2
 
 - **Fixed** — the agent guard hook treats only the installed system directories as its own configuration, so this add-on's own copy of the guard files in the repository is an ordinary file again.

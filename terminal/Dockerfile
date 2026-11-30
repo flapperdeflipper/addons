@@ -45,7 +45,7 @@ ARG NODE_VERSION
 # OpenCode client (npm @opencode/cli). Must match the OpenCode server it
 # attaches to (llm-suite on hd): bump both together.
 # renovate: datasource=npm depName=@opencode/cli
-ARG OPENCODE_VERSION=2.4.2
+ARG OPENCODE_VERSION=2.4.3
 # Claude Code (npm @anthropic-ai/claude-code; the package installs the native
 # binary). Updates are disabled at runtime (DISABLE_UPDATES below).
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
