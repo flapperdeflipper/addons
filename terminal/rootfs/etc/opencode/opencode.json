@@ -14,8 +14,6 @@
     { "action": "tool.use", "resource": "*/etc/claude-code*", "effect": "deny" },
     { "action": "tool.use", "resource": "*Application Support/opencode*", "effect": "deny" },
     { "action": "tool.use", "resource": "*/etc/opencode*", "effect": "deny" },
-    { "action": "tool.use", "resource": "*ha-secrets edit*", "effect": "deny" },
-    { "action": "tool.use", "resource": "*ha-secrets unlock*", "effect": "deny" },
     { "action": "tool.use", "resource": "*chattr *-*i*", "effect": "deny" }
   ]
 }

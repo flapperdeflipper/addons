@@ -8,9 +8,12 @@ Blocks every tool call (built-in tools, Bash, MCP tools) whose input names:
 - .env files (examples excepted: *.example, env.example/);
 - borgmatic configuration (/etc/borgmatic, /etc/borgmatic.d, ~/.config/borgmatic);
 - the guard itself (Claude Code and OpenCode managed settings directories);
-- unlocking: `ha-secrets edit|unlock`, `chattr -i`.
+- `chattr -i` (ha's backup mountpoint is immutable so a missing disk fails
+  the backup instead of filling ha's disk).
 
 A glob that would match one of those names (secr*.yaml) counts as naming it.
+Not counted: a quoted regex (grep -E '^x.*(a|b)'), where `.*` is no glob, and
+what a command leaves out (--exclude, -not -name, git ':!*.env', rg -g '!x').
 String matching stops accidents and lazy moments, not an agent that hides a
 path on purpose; an AppArmor profile and file modes are the hard limits.
 
@@ -47,9 +50,23 @@ GUARD_DIRS = re.compile(
     r"(?<![\w.~/-])(/Library/Application Support/(ClaudeCode|opencode)"
     r"|/etc/(claude-code|opencode))(?=[/\s'\"]|$)"
 )
-UNLOCK = (
-    re.compile(r"\bha-secrets\b[^;|&\n]*\b(edit|unlock)\b"),
-    re.compile(r"\bchattr\b[^;|&\n]*\s-[a-zA-Z]*i"),
+UNLOCK = re.compile(r"\bchattr\b[^;|&\n]*\s-[a-zA-Z]*i")
+# What a command leaves out instead of reading: grep/rsync/tar --exclude(-dir),
+# find -not/! -name|-path, git's :(exclude) pathspec. Removed before checking.
+EXCLUDES = re.compile(
+    r"""--exclude(?:-dir)?(?:=|\s+)(?:'[^']*'|"[^"]*"|\S+)"""
+    r"""|(?:-not|!)\s+-i?(?:name|path|wholename)\s+(?:'[^']*'|"[^"]*"|\S+)"""
+    r"""|:\([^)]*\bexclude\b[^)]*\)[^\s'"]*"""
+)
+# Tokens that negate a pattern: git :!x and :^x, rg -g '!x', extglob !(x).
+NEGATED = ("!", ":!", ":^")
+QUOTED = re.compile(r"""'[^']*'|"(?:[^"\\]|\\.)*\"""")
+# A quoted string with regex-only syntax is a pattern, not a glob: a ^ or $
+# anchor, a regex escape (\. \d \s \( ...), a negated class [^, (?, or a group
+# with alternation (a|b). Not a bare | or ( : quoted shell commands have those
+# (ssh host 'ls x* | wc', "$(cmd)").
+REGEX_HINT = re.compile(
+    r"^\^|[^\\$]\$$|\\[.dDsSwWbB(){}\[\]|+?*^]|\[\^|\(\?|(?<!\$)\([^()]*\|[^()]*\)"
 )
 # Pieces of a string that could be a path or a glob.
 TOKEN = re.compile(r"[^\s'\"`;|&<>(){}=,]+")
@@ -77,8 +94,13 @@ def targeted(base: str) -> bool:
     )
 
 
-def reason_for_path(token: str) -> str | None:
+def reason_for_path(token: str, regex: bool = False) -> str | None:
     path = token.strip().rstrip("/")
+    if regex:
+        # A regex names files only through its literal text: drop escapes
+        # (\.env is .env) and anchors, and read * ? [ as regex syntax, not as
+        # a glob.
+        path = GLOB.sub("", re.sub(r"\\(.)", r"\1", path)).lstrip("^").rstrip("$")
     if not path:
         return None
     base = path.rsplit("/", 1)[-1]
@@ -99,16 +121,29 @@ def reason_for_path(token: str) -> str | None:
     return None
 
 
+def segments(text: str):
+    """(piece, is_regex) for the unquoted and quoted pieces of text."""
+    pos = 0
+    for match in QUOTED.finditer(text):
+        yield text[pos : match.start()], False
+        inner = match.group(0)[1:-1]
+        yield inner, bool(REGEX_HINT.search(inner))
+        pos = match.end()
+    yield text[pos:], False
+
+
 def reason_for_text(text: str) -> str | None:
     if GUARD_DIRS.search(text):
         return "the agent guard's own configuration"
-    for pattern in UNLOCK:
-        if pattern.search(text):
-            return "unlocking the secrets file is for a person at the keyboard"
-    for token in TOKEN.findall(text):
-        found = reason_for_path(token)
-        if found:
-            return found
+    if UNLOCK.search(text):
+        return "chattr -i lifts a protection that is there on purpose"
+    for piece, regex in segments(EXCLUDES.sub(" ", text)):
+        for token in TOKEN.findall(piece):
+            if token.startswith(NEGATED):
+                continue
+            found = reason_for_path(token, regex)
+            if found:
+                return found
     return None
 
 

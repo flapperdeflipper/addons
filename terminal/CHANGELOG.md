@@ -1,3 +1,8 @@
+## 2.2.4
+
+- **Fixed** — the agent guard hook no longer reads a quoted regex as a glob (`grep -E '^x.*(a|b)'`: `.*` is not "every dotfile"), and ignores what a command leaves out (`--exclude`, `-not -name`, git `':!*.env'`, rg `-g '!*.env'`); a literal secrets or env name in a regex, and `--include`, still block.
+- **Removed** — the guard's rules for `ha-secrets edit` and `unlock`: those commands no longer exist.
+
 ## 2.2.3
 
 - **Changed** — automated dependency update (Renovate).
