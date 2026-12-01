@@ -82,9 +82,10 @@ Agents in this terminal never touch Home Assistant's `secrets.yaml`:
   `secrets_*.yaml`, `secrets.yaml.bak.*`) anywhere under `/homeassistant`,
   also not as root. Edit the file on the host.
 - **Claude Code**: a managed hook (`/etc/claude-code/`) blocks every tool call
-  that names a secrets file, a `.env` file or a borgmatic config, and the
-  commands that unlock them. Managed settings can't be switched off from your
-  own `~/.claude` settings.
+  that names a secrets file, a `.env` file or a borgmatic config, and
+  `chattr -i`. A quoted regex and what a command leaves out (`--exclude`,
+  git `':!*.env'`) don't count. Managed settings can't be switched off from
+  your own `~/.claude` settings.
 - **OpenCode** (a local `opencode`): deny policies in `/etc/opencode/`. For
   `opencode-hd` the server's own policies apply.
 

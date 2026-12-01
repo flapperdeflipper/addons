@@ -53,13 +53,24 @@ class SecretsGuard(unittest.TestCase):
                 self.assertEqual(run(event).returncode, 2)
 
     def test_allows_other_work(self):
-        result = run(
+        for event in (
             {
                 "tool_name": "Read",
                 "tool_input": {"file_path": "/homeassistant/configuration.yaml"},
-            }
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+            },
+            # A quoted regex is no glob; what a command leaves out isn't read.
+            {
+                "tool_name": "Bash",
+                "tool_input": {"command": "grep -E '^x.*(a|b)' configuration.yaml"},
+            },
+            {
+                "tool_name": "Bash",
+                "tool_input": {"command": "git grep -n x -- . ':!secrets.yaml'"},
+            },
+        ):
+            with self.subTest(event=event):
+                result = run(event)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_managed_settings_run_the_hook(self):
         settings = json.loads(MANAGED.read_text())
