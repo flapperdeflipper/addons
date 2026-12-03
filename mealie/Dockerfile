@@ -9,7 +9,7 @@
 #
 # The base is python:3.14-slim with bash, gosu and curl. Upstream's
 # HEALTHCHECK (curl /api/app/about) and port 9000 are inherited.
-FROM ghcr.io/mealie-recipes/mealie:v3.31.0
+FROM ghcr.io/mealie-recipes/mealie:v3.32.0
 
 ARG BUILD_ARCH
 ARG BUILD_VERSION

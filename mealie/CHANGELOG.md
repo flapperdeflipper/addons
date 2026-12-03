@@ -1,6 +1,10 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 1.1.2
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.1.1
 
 - **Docs** — moving to Postgres: the role needs `GRANT SET ON PARAMETER session_replication_role` before a Mealie backup restore. No functional change.
