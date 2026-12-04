@@ -70,6 +70,27 @@ class WebTests(unittest.TestCase):
         self.assertIn("csrf-token", html)
         self.assertEqual(self.service.states["claude"].flow_id, "")
 
+    def test_dashboard_takes_the_standard_prefix_once(self):
+        # Home Assistant 2026.12 sends X-Forwarded-Prefix next to X-Ingress-Path
+        # with the same value: one prefix, taken from the standard header.
+        code, html, _ = self.request(
+            "GET",
+            "/",
+            headers={
+                "X-Forwarded-Prefix": "/api/hassio_ingress/demo",
+                "X-Ingress-Path": "/api/hassio_ingress/other",
+            },
+        )
+        self.assertEqual(code, 200)
+        self.assertIn('src="/api/hassio_ingress/demo/assets/dashboard.js"', html)
+        self.assertNotIn("hassio_ingress/other", html)
+        self.assertNotIn("demo/api/hassio_ingress", html)
+
+    def test_dashboard_without_ingress_headers_keeps_relative_urls(self):
+        code, html, _ = self.request("GET", "/")
+        self.assertEqual(code, 200)
+        self.assertIn('src="/assets/dashboard.js"', html)
+
     def test_state_mutation_requires_token_and_scopes_flow_to_provider(self):
         payload = {"value": "", "flow_id": ""}
         status, _, _ = self.request(
