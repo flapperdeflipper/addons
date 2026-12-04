@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1
+
+- **Fixed:** the dashboard's links take the standard `X-Forwarded-Prefix` header that Home Assistant Ingress sends since 2026.12; `X-Ingress-Path`, which Ingress stops sending in 2027.12, stays as the fallback for older versions
+
 ## 2.2.0
 
 - **Removed:** the OpenAI / Codex provider. This add-on ships Claude and z.ai only: no OpenAI card, no `ai/usage/openai/*` topics and no OpenAI Home Assistant entities

@@ -52,7 +52,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         request = urlparse(self.path)
         if request.path == "/":
-            base = self.headers.get("X-Ingress-Path", "").rstrip("/")
+            # Ingress sends the standard X-Forwarded-Prefix since Home Assistant
+            # 2026.12 and stops sending X-Ingress-Path in 2027.12. Take the
+            # standard header, fall back to the old one on older versions, and
+            # never apply both.
+            base = (
+                self.headers.get("X-Forwarded-Prefix") or self.headers.get("X-Ingress-Path") or ""
+            ).rstrip("/")
             if base and (
                 not base.startswith("/")
                 or base.startswith("//")
