@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.3.0
 
 - **Changed** — secrets are names only. `esphome_secrets` lists names and
