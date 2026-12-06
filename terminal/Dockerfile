@@ -45,11 +45,11 @@ ARG NODE_VERSION
 # OpenCode client (npm @opencode/cli). Must match the OpenCode server it
 # attaches to (llm-suite on hd): bump both together.
 # renovate: datasource=npm depName=@opencode/cli
-ARG OPENCODE_VERSION=2.4.3
+ARG OPENCODE_VERSION=2.4.4
 # Claude Code (npm @anthropic-ai/claude-code; the package installs the native
 # binary). Updates are disabled at runtime (DISABLE_UPDATES below).
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.334
+ARG CLAUDE_CODE_VERSION=2.1.335
 # Lens plugin for OpenCode (BerriAI/litellm-lens-plugins, opencode/), pinned
 # to a commit: the repo has no releases or npm package. Bump by hand.
 ARG LITELLM_LENS_PLUGINS_REF=49ba6ebd9cb29e162b06423cc661ff47740a0f50
