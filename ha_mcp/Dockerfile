@@ -1,6 +1,6 @@
 # ==============================================================================
 # HA MCP add-on: ha-mcp-server (from the OpenCode add-on) on its own, serving
-# the Home Assistant toolset over streamable HTTP on 8927 for agents that run
+# the Home Assistant toolset over streamable HTTP on 8931 for agents that run
 # elsewhere. Tool profile `deployed`: everything except the tools that write
 # configuration files, which live in git and are deployed on merge.
 #
@@ -78,7 +78,7 @@ RUN chmod +x /etc/s6-overlay/s6-rc.d/init-ha-mcp/run \
     && mkdir -p /data
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD curl -fsS --max-time 5 http://127.0.0.1:8927/health > /dev/null || exit 1
+    CMD curl -fsS --max-time 5 http://127.0.0.1:8931/health > /dev/null || exit 1
 
 LABEL \
     io.hass.name="HA MCP" \

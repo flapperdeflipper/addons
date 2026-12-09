@@ -1,7 +1,7 @@
 #!/command/with-contenv bashio
 # shellcheck shell=bash
 # ==============================================================================
-# HA MCP: ha-mcp-server over streamable HTTP on 8927, bearer authenticated.
+# HA MCP: ha-mcp-server over streamable HTTP on 8931, bearer authenticated.
 # Fails closed: without a token the port would hand the whole Home Assistant
 # toolset to anyone who reaches it.
 # ==============================================================================
@@ -35,5 +35,5 @@ if ! bashio::var.has_value "${MCP_HTTP_TOKEN}"; then
 fi
 export MCP_HTTP_TOKEN
 
-bashio::log.info "Serving the Home Assistant MCP server on 8927/mcp (bearer authenticated, profile deployed)"
-exec node /opt/ha-mcp-server/index.js --transport http --port 8927
+bashio::log.info "Serving the Home Assistant MCP server on 8931/mcp (bearer authenticated, profile deployed)"
+exec node /opt/ha-mcp-server/index.js --transport http --port 8931

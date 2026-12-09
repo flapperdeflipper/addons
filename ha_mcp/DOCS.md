@@ -1,7 +1,7 @@
 # HA MCP
 
 The Home Assistant MCP server (ha-mcp-server, from the OpenCode add-on) on
-its own, over streamable HTTP on port 8927 with a bearer token, for agents
+its own, over streamable HTTP on port 8931 with a bearer token, for agents
 that run somewhere else: an MCP gateway, a coding agent on another machine.
 
 It runs inside Home Assistant because its tools need what only an add-on
@@ -36,5 +36,5 @@ says whether a device's key resolves, and every file tool refuses
 | `access_token` | Long-lived access token, for screenshots and the ESPHome Device Builder. |
 | `z2m_url`, `z2m_mqtt_topic` | Zigbee2MQTT for zigporter; empty address: discover the add-on. |
 
-Clients connect to `http://<home-assistant>:8927/mcp`. Only expose the port
+Clients connect to `http://<home-assistant>:8931/mcp`. Only expose the port
 on a trusted network: the token is the only lock, and traffic is plain HTTP.

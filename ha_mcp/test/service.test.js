@@ -1,5 +1,5 @@
 // The s6 services and the manifest: the server runs the `deployed` profile
-// on 8927 with a bearer token, refuses to start without one, and the
+// on 8931 with a bearer token, refuses to start without one, and the
 // configuration directory is mapped read-only. Text+regex like the other
 // suites.
 
@@ -19,8 +19,8 @@ describe("ha_mcp services", () => {
     assert.match(init, /export OPENCODE_MCP_TOOL_PROFILE=deployed/);
   });
 
-  it("serves HTTP on 8927 and refuses to start without a token", () => {
-    assert.match(http, /index\.js --transport http --port 8927/);
+  it("serves HTTP on 8931 and refuses to start without a token", () => {
+    assert.match(http, /index\.js --transport http --port 8931/);
     assert.match(http, /bashio::var\.has_value "\$\{MCP_HTTP_TOKEN\}"/);
     assert.match(http, /exec sleep infinity/);
   });
@@ -42,7 +42,7 @@ describe("ha_mcp manifest", () => {
   });
 
   it("publishes the MCP port", () => {
-    assert.match(config, /^  8927\/tcp: 8927$/m);
+    assert.match(config, /^  8931\/tcp: 8931$/m);
   });
 });
 

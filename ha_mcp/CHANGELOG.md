@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- **Changed** — the MCP endpoint moves from 8927 to 8931, in the container
+  and on the host. Music Assistant's Sendspin server needs 8927 on the host
+  network; with this add-on publishing it, Sendspin's internal websocket got
+  this server's 404. Point clients at `http://<home-assistant>:8931/mcp`. A
+  host port changed by hand in the Network settings keeps overriding the
+  default.
+
 ## 1.3.2
 
 - **Changed** — automated dependency update (Renovate).
