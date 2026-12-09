@@ -7468,7 +7468,7 @@ async function main() {
 
   if (transportMode === "http") {
     const { startHttpMcpServer } = await import("./lib/http-transport.js");
-    const port = parseInt(argValue("--port") || "8927", 10);
+    const port = parseInt(argValue("--port") || "8931", 10);
     const token = process.env.MCP_HTTP_TOKEN;
     if (!token) {
       throw new Error("MCP_HTTP_TOKEN is required for --transport http");

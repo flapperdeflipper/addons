@@ -1,7 +1,7 @@
 #!/command/with-contenv bashio
 # shellcheck shell=bash
 # ==============================================================================
-# HA MCP: prepare the environment the 8927 service and the helpers read.
+# HA MCP: prepare the environment the 8931 service and the helpers read.
 # Writes /data/.env_vars (0600), then starts the background discovery
 # (Zigbee2MQTT, ESPHome Device Builder) and the home briefing; neither blocks
 # the boot. Never fails the oneshot: a failed oneshot takes the container down.
