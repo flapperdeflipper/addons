@@ -34,6 +34,8 @@ class Window:
     label: str
     role: Role = Role.OTHER
     duration_seconds: int | None = None
+    # Rolling windows start on first use; calendar windows always run.
+    starts_on_use: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,19 @@ class Reading:
     used_percent: float | None
     resets_at: int | None = None
 
+    @property
+    def active(self) -> bool:
+        """Whether the window runs; one that starts on use waits until then.
+
+        A running window has a reset time or usage. Not every provider sends a
+        reset time while a window runs, so usage alone counts too.
+        """
+        return (
+            not self.window.starts_on_use
+            or self.resets_at is not None
+            or bool(self.used_percent)
+        )
+
     def public(self) -> dict[str, Any]:
         return {
             "id": self.window.id,
@@ -51,8 +66,8 @@ class Reading:
             "used_percent": self.used_percent,
             "duration_seconds": self.window.duration_seconds,
             "resets_at": self.resets_at,
-            "bucket_id": "default",
             "role": self.window.role.value,
+            "active": self.active,
         }
 
 

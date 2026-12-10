@@ -29,9 +29,10 @@ TOKEN_URLS = (
 REDIRECT_URI = "https://console.anthropic.com/oauth/code/callback"
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 PKCE_MAX_AGE = 900
+# Both windows start on first use; until then Claude sends no reset time.
 WINDOWS = (
-    Window("five_hour", "5-hour", Role.SESSION, 18000),
-    Window("seven_day", "Weekly", Role.WEEK, 604800),
+    Window("five_hour", "5-hour", Role.SESSION, 18000, starts_on_use=True),
+    Window("seven_day", "Weekly", Role.WEEK, 604800, starts_on_use=True),
 )
 
 

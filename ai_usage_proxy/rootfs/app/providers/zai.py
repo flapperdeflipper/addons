@@ -12,12 +12,13 @@ from models import Reading, Role, UsageSnapshot, Window, percentage_used
 from storage import CredentialStore
 
 from providers.base import Provider, ProviderError
-from providers.http_client import HttpClient, require_success
+from providers.http_client import HttpClient, epoch_seconds, require_success
 
 USAGE_URL = "https://api.z.ai/api/monitor/usage/quota/limit"
-# First-party-confirmed limit types and the windows they map to.
+# First-party-confirmed limit types and the windows they map to. The MCP
+# quota follows the calendar month.
 QUOTAS = {
-    "TOKENS_LIMIT": Window("tokens", "5-hour", Role.SESSION, 18000),
+    "TOKENS_LIMIT": Window("tokens", "5-hour", Role.SESSION, 18000, starts_on_use=True),
     "TIME_LIMIT": Window("mcp", "Monthly MCP"),
 }
 
@@ -90,7 +91,12 @@ class ZaiProvider(Provider):
                 # Multiple token limits may encode new windows: do not collapse or mislabel.
                 raise ValueError("Repeated quota type")
             readings = tuple(
-                Reading(window, percentage_used(item.get("percentage")))
+                Reading(
+                    window,
+                    percentage_used(item.get("percentage")),
+                    # Seen on TIME_LIMIT only, in epoch milliseconds.
+                    epoch_seconds(item.get("nextResetTime"), milliseconds=True),
+                )
                 for window, item in zip(windows, limits, strict=True)
             )
         except (KeyError, TypeError, ValueError):

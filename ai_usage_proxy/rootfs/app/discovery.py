@@ -118,34 +118,38 @@ class Discovery:
         value = f"value_json.windows[{field}]"
         object_id = f"{view.id}_{topic_id(window.id)}"
 
-        def metric(name: str, title: str, **fields: Any) -> Configs:
+        # Offline only while the provider has no current reading or the window
+        # is gone. A null value in a current reading (no reset time while a
+        # window waits for first use) is real and reads as unknown.
+        in_reading = {
+            "topic": topics.state,
+            "value_template": template(
+                f"'online' if value_json.available and {field} in value_json.windows "
+                "else 'offline'"
+            ),
+        }
+
+        def entity(component: str, name: str, title: str, **fields: Any) -> Configs:
             return self._entity(
-                "sensor",
+                component,
                 f"{object_id}_{name}",
                 f"{view.name} {window.label} {title}",
-                availability=(
-                    {
-                        "topic": topics.state,
-                        "value_template": template(
-                            f"'online' if value_json.available and "
-                            f'value_json.windows.get({field}, {{}}).get("{name}") '
-                            "is not none else 'offline'"
-                        ),
-                    },
-                ),
+                availability=(in_reading,),
                 state_topic=topics.state,
                 expire_after=self.expire_after,
                 **fields,
             )
 
-        return metric(
+        configs = entity(
+            "sensor",
             "used_percent",
             "Usage",
             unit_of_measurement="%",
             state_class="measurement",
             icon="mdi:progress-clock",
             value_template=template(f"{value}.used_percent"),
-        ) | metric(
+        ) | entity(
+            "sensor",
             "resets_at",
             "Reset",
             device_class="timestamp",
@@ -158,3 +162,14 @@ class Discovery:
                 f"if {value}.resets_at is not none else 'None'"
             ),
         )
+        if window.starts_on_use:
+            configs |= entity(
+                "binary_sensor",
+                "active",
+                "Active",
+                device_class="running",
+                payload_on="ON",
+                payload_off="OFF",
+                value_template=template(f"'ON' if {value}.active else 'OFF'"),
+            )
+        return configs

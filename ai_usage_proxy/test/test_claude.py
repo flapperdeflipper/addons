@@ -88,6 +88,9 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(snapshot.readings[0].window.role, "session")
         self.assertIsNone(snapshot.readings[1].used_percent)
         self.assertIsNone(snapshot.readings[0].resets_at)
+        # Usage without a reset time still counts as a running window.
+        self.assertTrue(snapshot.readings[0].active)
+        self.assertFalse(snapshot.readings[1].active)
 
     def test_network_refresh_is_not_classified_as_revoked(self):
         from providers.base import ProviderError

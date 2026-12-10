@@ -13,8 +13,12 @@ from typing import Any
 
 
 def payload_text(value: Any) -> str:
-    """The retained payload; empty clears the topic."""
-    return "" if value is None else str(value)
+    """The retained payload; empty clears the topic, booleans read as JSON."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return json.dumps(value)
+    return str(value)
 
 
 class RetainedTopics:

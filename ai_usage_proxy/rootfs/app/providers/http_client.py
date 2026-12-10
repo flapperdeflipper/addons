@@ -107,13 +107,19 @@ def require_success(response: HttpResponse, label: str) -> dict[str, Any]:
     return response.data
 
 
-def epoch_seconds(value: Any) -> int | None:
-    """Accept documented epoch seconds or timezone-qualified ISO timestamps only."""
+def epoch_seconds(value: Any, *, milliseconds: bool = False) -> int | None:
+    """Accept documented epoch numbers or timezone-qualified ISO timestamps only.
+
+    Numbers are epoch seconds, or epoch milliseconds for providers that send
+    that unit.
+    """
     if value is None or value == "":
         return None
     if isinstance(value, bool):
         raise TypeError("Invalid reset timestamp")
     if isinstance(value, (int, float)):
+        if milliseconds:
+            value /= 1000
         if not math.isfinite(value) or value <= 0 or value > 100_000_000_000:
             raise ValueError("Invalid reset timestamp")
         return int(value)
