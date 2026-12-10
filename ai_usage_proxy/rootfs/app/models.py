@@ -1,7 +1,8 @@
 """Values shared by provider adapters, the dashboard, and MQTT."""
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 
@@ -17,25 +18,58 @@ def percentage_used(value: Any, *, remaining: bool = False) -> float | None:
     return 100 - number if remaining else number
 
 
+class Role(StrEnum):
+    """What a window means to displays: the short and weekly aliases."""
+
+    SESSION = "session"
+    WEEK = "week"
+    OTHER = "other"
+
+
 @dataclass(frozen=True)
-class UsageWindow:
+class Window:
+    """A usage window a provider reports; fixed per provider."""
+
     id: str
     label: str
-    used_percent: float | None
+    role: Role = Role.OTHER
     duration_seconds: int | None = None
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One window's usage at the time of a fetch."""
+
+    window: Window
+    used_percent: float | None
     resets_at: int | None = None
-    bucket_id: str = "default"
-    role: str = "other"
+
+    def public(self) -> dict[str, Any]:
+        return {
+            "id": self.window.id,
+            "label": self.window.label,
+            "used_percent": self.used_percent,
+            "duration_seconds": self.window.duration_seconds,
+            "resets_at": self.resets_at,
+            "bucket_id": "default",
+            "role": self.window.role.value,
+        }
 
 
 @dataclass(frozen=True)
 class UsageSnapshot:
     provider_id: str
     fetched_at: int
-    windows: tuple[UsageWindow, ...]
+    readings: tuple[Reading, ...]
     plan: str | None = None
     account: str | None = None
 
     def public(self) -> dict[str, Any]:
         """Return only normalized account/usage information, never provider responses."""
-        return asdict(self)
+        return {
+            "provider_id": self.provider_id,
+            "fetched_at": self.fetched_at,
+            "windows": [reading.public() for reading in self.readings],
+            "plan": self.plan,
+            "account": self.account,
+        }

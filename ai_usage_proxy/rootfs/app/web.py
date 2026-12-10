@@ -4,6 +4,7 @@ import html
 import json
 import re
 import secrets
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -22,11 +23,24 @@ class WebServer(ThreadingHTTPServer):
     daemon_threads = True
     service: UsageService
     publisher: Any
+    addon_slug: str
     csrf_token: str
     allowed_clients: tuple[str, ...]
+    thread: threading.Thread
 
     def verify_request(self, request: Any, client_address: Any) -> bool:
         return client_address[0] in self.allowed_clients
+
+    def start(self) -> None:
+        self.thread = threading.Thread(
+            target=self.serve_forever, daemon=True, name="ingress"
+        )
+        self.thread.start()
+
+    def close(self) -> None:
+        self.shutdown()
+        self.server_close()
+        self.thread.join(timeout=3)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -57,7 +71,9 @@ class Handler(BaseHTTPRequestHandler):
             # standard header, fall back to the old one on older versions, and
             # never apply both.
             base = (
-                self.headers.get("X-Forwarded-Prefix") or self.headers.get("X-Ingress-Path") or ""
+                self.headers.get("X-Forwarded-Prefix")
+                or self.headers.get("X-Ingress-Path")
+                or ""
             ).rstrip("/")
             if base and (
                 not base.startswith("/")
@@ -78,8 +94,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(
                 200,
                 {
-                    "providers": self.server.service.views(),
-                    "mqtt": self.server.publisher.public(),
+                    "providers": [
+                        view.public() for view in self.server.service.views()
+                    ],
+                    "mqtt": {
+                        **self.server.publisher.public(),
+                        "addon_slug": self.server.addon_slug,
+                    },
                 },
             )
         elif match := re.fullmatch(r"/providers/([a-z][a-z0-9_]*)/flow", request.path):
@@ -134,10 +155,13 @@ def make_server(
     publisher: Any,
     address: tuple[str, int] = ("0.0.0.0", 8237),
     allowed_clients: tuple[str, ...] = INGRESS_CLIENTS,
+    *,
+    addon_slug: str = "",
 ) -> WebServer:
     server = WebServer(address, Handler)
     server.service = service
     server.publisher = publisher
+    server.addon_slug = addon_slug
     server.csrf_token = secrets.token_urlsafe(32)
     server.allowed_clients = allowed_clients
     return server

@@ -41,7 +41,7 @@ class ZaiTests(unittest.TestCase):
         http = Upstream()
         snapshot = ZaiProvider(self.store, http=http, clock=lambda: 1000).fetch_usage()
         self.assertEqual(http.header, "my-key")
-        by_id = {window.id: window for window in snapshot.windows}
+        by_id = {reading.window.id: reading for reading in snapshot.readings}
         self.assertEqual(by_id["tokens"].used_percent, 22)
         self.assertEqual(by_id["mcp"].used_percent, 78)
         self.assertIsNone(by_id["tokens"].resets_at)

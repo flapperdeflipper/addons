@@ -84,10 +84,10 @@ class ClaudeTests(unittest.TestCase):
         provider = ClaudeProvider(self.store, http=http, clock=lambda: 1000)
         snapshot = provider.fetch_usage()
         self.assertEqual(http.assert_saved, "rotated")
-        self.assertEqual(snapshot.windows[0].used_percent, 22)
-        self.assertEqual(snapshot.windows[0].role, "session")
-        self.assertIsNone(snapshot.windows[1].used_percent)
-        self.assertIsNone(snapshot.windows[0].resets_at)
+        self.assertEqual(snapshot.readings[0].used_percent, 22)
+        self.assertEqual(snapshot.readings[0].window.role, "session")
+        self.assertIsNone(snapshot.readings[1].used_percent)
+        self.assertIsNone(snapshot.readings[0].resets_at)
 
     def test_network_refresh_is_not_classified_as_revoked(self):
         from providers.base import ProviderError
@@ -138,7 +138,7 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(
             ClaudeProvider(self.store, http=http, clock=lambda: 1000)
             .fetch_usage()
-            .windows[0]
+            .readings[0]
             .used_percent,
             0,
         )

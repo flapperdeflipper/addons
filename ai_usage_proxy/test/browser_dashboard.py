@@ -5,12 +5,11 @@ Requires playwright and its Chromium browser; uses only local fake providers.
 
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rootfs/app"))
-from models import UsageSnapshot, UsageWindow
+from models import Reading, Role, UsageSnapshot, Window
 from providers.base import AuthView, ProviderError
 from service import UsageService
 from test_service import FakeProvider
@@ -25,21 +24,15 @@ class PreviewProvider(FakeProvider):
             self.id,
             int(time.time()),
             (
-                UsageWindow(
-                    "short",
-                    "5-hour",
+                Reading(
+                    Window("short", "5-hour", Role.SESSION, 18000),
                     22,
-                    18000,
                     int(time.time()) + 7200,
-                    role="session",
                 ),
-                UsageWindow(
-                    "weekly",
-                    "Weekly",
+                Reading(
+                    Window("weekly", "Weekly", Role.WEEK, 604800),
                     67,
-                    604800,
                     int(time.time()) + 172800,
-                    role="week",
                 ),
             ),
             "Personal plan",
@@ -80,8 +73,7 @@ def main():
                 }
 
         server = make_server(service, Publisher(), ("127.0.0.1", 0), ("127.0.0.1",))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        server.start()
         service.start()
         try:
             with sync_playwright() as playwright:
@@ -142,10 +134,8 @@ def main():
                     "Browser acceptance passed: used values, both connection flows, rejected key recovery, form persistence, responsive layout, no JS errors."
                 )
         finally:
-            server.shutdown()
-            server.server_close()
+            server.close()
             service.close()
-            thread.join(timeout=3)
 
 
 if __name__ == "__main__":

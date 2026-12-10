@@ -2,8 +2,8 @@
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 
 def data_directory() -> Path:
@@ -14,7 +14,18 @@ def data_directory() -> Path:
     )
 
 
-def load_options(root: Path) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Options:
+    poll_interval: int = 60
+    ai_topic_prefix: str = "ai/usage"
+    discovery: bool = True
+    mqtt_host: str = ""
+    mqtt_port: int = 1883
+    mqtt_username: str = ""
+    mqtt_password: str = ""
+
+
+def load_options(root: Path) -> Options:
     try:
         raw = json.loads((root / "options.json").read_text())
     except FileNotFoundError:
@@ -38,27 +49,12 @@ def load_options(root: Path) -> dict[str, Any]:
             raise ValueError(f"Invalid MQTT topic prefix: {key}")
         return value
 
-    return {
-        "poll_interval": max(10, min(3600, int(raw.get("poll_interval", 60)))),
-        "ai_topic_prefix": prefix("ai_topic_prefix", "ai/usage"),
-        "discovery": raw.get("discovery", True) is True,
-        "mqtt_host": string("mqtt_host"),
-        "mqtt_port": max(1, min(65535, int(raw.get("mqtt_port") or 1883))),
-        "mqtt_username": string("mqtt_username"),
-        "mqtt_password": string("mqtt_password"),
-    }
-
-
-def supervisor_token() -> str:
-    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
-        value = os.environ.get(name, "")
-        if value:
-            return value
-    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
-        try:
-            value = Path(f"/run/s6/container_environment/{name}").read_text().strip()
-            if value:
-                return value
-        except OSError:
-            pass
-    return ""
+    return Options(
+        poll_interval=max(10, min(3600, int(raw.get("poll_interval", 60)))),
+        ai_topic_prefix=prefix("ai_topic_prefix", "ai/usage"),
+        discovery=raw.get("discovery", True) is True,
+        mqtt_host=string("mqtt_host"),
+        mqtt_port=max(1, min(65535, int(raw.get("mqtt_port") or 1883))),
+        mqtt_username=string("mqtt_username"),
+        mqtt_password=string("mqtt_password"),
+    )

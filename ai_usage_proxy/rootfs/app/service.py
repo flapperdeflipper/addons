@@ -6,7 +6,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 from models import UsageSnapshot
@@ -16,6 +16,33 @@ LOG = logging.getLogger(__name__)
 
 # Rejected credentials are rechecked this often until reconnected (legacy DEAD_TOKEN_RETRY).
 AUTH_RETRY = 600
+
+
+@dataclass(frozen=True)
+class ProviderView:
+    """One provider as the dashboard and MQTT see it."""
+
+    id: str
+    name: str
+    auth_kind: str
+    connection: str
+    status: str
+    message: str
+    auth_message: str
+    snapshot: UsageSnapshot | None
+    # Epoch the reading was last confirmed current.
+    confirmed_at: int | None
+    # A connected provider with a fresh reading.
+    available: bool
+    stale: bool
+    busy: bool
+    retry_at: int | None
+    flow_id: str
+    flow_ready: bool
+
+    def public(self) -> dict[str, Any]:
+        values = {item.name: getattr(self, item.name) for item in fields(self)}
+        return values | {"snapshot": self.snapshot.public() if self.snapshot else None}
 
 
 @dataclass
@@ -48,7 +75,11 @@ class UsageService:
         self.states = {key: ProviderState() for key in providers}
         self.stop = threading.Event()
         self.threads: list[threading.Thread] = []
-        self.listeners: list[Callable[[str], None]] = []
+        self.subscribers: list[Callable[[ProviderView], None]] = []
+
+    def subscribe(self, subscriber: Callable[[ProviderView], None]) -> None:
+        """Receive every provider's view after each worker round."""
+        self.subscribers.append(subscriber)
 
     def _state(self, provider_id: str) -> ProviderState:
         if provider_id not in self.states:
@@ -56,13 +87,14 @@ class UsageService:
         return self.states[provider_id]
 
     def _notify(self, provider_id: str) -> None:
-        for listener in self.listeners:
+        view = self.view(provider_id)
+        for subscriber in self.subscribers:
             try:
-                listener(provider_id)
+                subscriber(view)
             except Exception:  # noqa: BLE001 - isolate worker and publisher failures
                 LOG.error("Could not publish %s state", provider_id)
 
-    def view(self, provider_id: str) -> dict[str, Any]:
+    def view(self, provider_id: str) -> ProviderView:
         state = self._state(provider_id)
         provider = self.providers[provider_id]
         with state.lock:
@@ -76,30 +108,34 @@ class UsageService:
                 if state.snapshot
                 else None
             )
-            return {
-                "id": provider_id,
-                "name": provider.name,
-                "auth_kind": provider.auth_kind,
-                "connection": state.connection,
-                "status": status,
-                "message": state.message,
-                "auth_message": state.auth_message,
-                "snapshot": state.snapshot.public() if state.snapshot else None,
-                "confirmed_at": confirmed_at,
-                "available": bool(
+            return ProviderView(
+                id=provider_id,
+                name=provider.name,
+                auth_kind=provider.auth_kind,
+                connection=state.connection,
+                status=status,
+                message=state.message,
+                auth_message=state.auth_message,
+                snapshot=state.snapshot,
+                confirmed_at=confirmed_at,
+                available=bool(
                     state.snapshot and not stale and state.connection == "connected"
                 ),
-                "stale": stale,
-                "busy": state.busy,
-                "retry_at": int(time.time() + max(0, state.retry_at - time.monotonic()))
+                stale=stale,
+                busy=state.busy,
+                retry_at=int(time.time() + max(0, state.retry_at - time.monotonic()))
                 if state.retry_at > time.monotonic()
                 else None,
-                "flow_id": state.flow_id,
-                "flow_ready": state.flow is not None,
-            }
+                flow_id=state.flow_id,
+                flow_ready=state.flow is not None,
+            )
 
-    def views(self) -> list[dict[str, Any]]:
+    def views(self) -> list[ProviderView]:
         return [self.view(key) for key in self.providers]
+
+    def refresh(self, provider_id: str) -> None:
+        """Poll a provider now; raises ProviderError when it cannot be polled."""
+        self.action(provider_id, "refresh")
 
     def flow_view(self, provider_id: str, flow_id: str) -> dict[str, Any]:
         state = self._state(provider_id)
@@ -268,7 +304,9 @@ class UsageService:
                     # Honour Retry-After only up to the confirmation window.
                     delay = min(error.retry_after or 300, 600)
                 else:
-                    delay = error.retry_after or min(300, 5 * 2 ** min(state.failures, 6))
+                    delay = error.retry_after or min(
+                        300, 5 * 2 ** min(state.failures, 6)
+                    )
                 state.retry_at = time.monotonic() + delay
         except Exception:  # noqa: BLE001 - isolate worker and publisher failures
             LOG.error("%s usage update failed", key)
