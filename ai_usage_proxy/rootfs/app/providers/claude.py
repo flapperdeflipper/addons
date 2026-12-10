@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlencode
 
-from models import UsageSnapshot, UsageWindow, percentage_used
+from models import Reading, Role, UsageSnapshot, Window, percentage_used
 from storage import CredentialStore
 
 from providers.base import AuthView, Provider, ProviderError
@@ -29,6 +29,10 @@ TOKEN_URLS = (
 REDIRECT_URI = "https://console.anthropic.com/oauth/code/callback"
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 PKCE_MAX_AGE = 900
+WINDOWS = (
+    Window("five_hour", "5-hour", Role.SESSION, 18000),
+    Window("seven_day", "Weekly", Role.WEEK, 604800),
+)
 
 
 class ClaudeProvider(Provider):
@@ -202,35 +206,27 @@ class ClaudeProvider(Provider):
             credentials = self._refresh(credentials)
         assert response is not None
         data = require_success(response, "Claude")
-        windows = []
-        descriptions = {
-            "five_hour": ("5-hour", 18000, "session"),
-            "seven_day": ("Weekly", 604800, "week"),
-        }
+        readings = []
         try:
-            for key, (label, duration, role) in descriptions.items():
-                item = data.get(key)
+            for window in WINDOWS:
+                item = data.get(window.id)
                 if item is None:
                     continue
                 if not isinstance(item, dict):
                     raise TypeError()
-                windows.append(
-                    UsageWindow(
-                        key,
-                        label,
+                readings.append(
+                    Reading(
+                        window,
                         percentage_used(item.get("utilization")),
-                        duration,
                         epoch_seconds(item.get("resets_at")),
-                        "default",
-                        role,
                     )
                 )
         except (TypeError, ValueError):
             raise ProviderError(
                 "Claude returned unsupported usage values", "unsupported"
             ) from None
-        if not windows:
+        if not readings:
             raise ProviderError(
                 "Claude did not return subscription usage windows", "unsupported"
             )
-        return UsageSnapshot(self.id, int(self.clock()), tuple(windows))
+        return UsageSnapshot(self.id, int(self.clock()), tuple(readings))

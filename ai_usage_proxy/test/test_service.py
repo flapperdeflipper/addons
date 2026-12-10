@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rootfs/app"))
-from models import UsageSnapshot, UsageWindow
+from models import Reading, Role, UsageSnapshot, Window
 from providers.base import AuthView, Provider, ProviderError
 from storage import CredentialStore
 
@@ -37,7 +37,7 @@ class FakeProvider(Provider):
         return UsageSnapshot(
             self.id,
             int(time.time()),
-            (UsageWindow("short", "5-hour", 22, 18000, role="session"),),
+            (Reading(Window("short", "5-hour", Role.SESSION, 18000), 22),),
         )
 
     def start_auth(self):
@@ -86,8 +86,8 @@ class ServiceTests(unittest.TestCase):
         self.service.action("claude", "complete", "code#state", flow)
         self.service.tick("claude")
         state = self.service.view("claude")
-        self.assertEqual(state["connection"], "connected")
-        self.assertEqual(state["snapshot"]["windows"][0]["used_percent"], 22)
+        self.assertEqual(state.connection, "connected")
+        self.assertEqual(state.snapshot.readings[0].used_percent, 22)
         self.assertNotIn("code#state", str(state))
         self.assertNotIn("https://example.com/authorize", str(state))
 
@@ -105,8 +105,8 @@ class ServiceTests(unittest.TestCase):
         self.service.tick("claude")
         self.assertEqual(p.reads, 3)
         state = self.service.view("claude")
-        self.assertEqual(state["status"], "rate_limited")
-        self.assertEqual(state["snapshot"]["windows"][0]["used_percent"], 22)
+        self.assertEqual(state.status, "rate_limited")
+        self.assertEqual(state.snapshot.readings[0].used_percent, 22)
 
     def test_blocked_provider_does_not_delay_another(self):
         self.providers["claude"].block = threading.Event()
@@ -134,9 +134,9 @@ class ServiceTests(unittest.TestCase):
         self.service.action("claude", "credentials", "rejected", flow)
         self.service.tick("claude")
         state = self.service.view("claude")
-        self.assertEqual(state["flow_id"], flow)
-        self.assertTrue(state["flow_ready"])
-        self.assertIsNotNone(state["snapshot"])
+        self.assertEqual(state.flow_id, flow)
+        self.assertTrue(state.flow_ready)
+        self.assertIsNotNone(state.snapshot)
 
     def test_failed_login_start_can_be_retried(self):
         def reject():
@@ -145,7 +145,7 @@ class ServiceTests(unittest.TestCase):
         self.providers["zai"].start_auth = reject
         self.service.action("zai", "connect")
         self.service.tick("zai")
-        self.assertEqual(self.service.view("zai")["flow_id"], "")
+        self.assertEqual(self.service.view("zai").flow_id, "")
 
     def test_auth_error_remains_visible_when_existing_connection_poll_succeeds(self):
         provider = self.providers["claude"]
@@ -162,7 +162,7 @@ class ServiceTests(unittest.TestCase):
         self.service.action("claude", "refresh")
         self.service.tick("claude")
         self.assertEqual(
-            self.service.view("claude")["auth_message"], "Replacement key rejected"
+            self.service.view("claude").auth_message, "Replacement key rejected"
         )
 
     def test_stale_key_form_cannot_complete_a_newer_flow(self):
@@ -187,17 +187,15 @@ class ServiceTests(unittest.TestCase):
 
         self.providers["zai"].cancel_auth = fail_cancel
         self.service.tick("zai")
-        self.assertNotEqual(self.service.view("zai")["flow_id"], flow)
-        self.assertFalse(self.service.view("zai")["flow_ready"])
+        self.assertNotEqual(self.service.view("zai").flow_id, flow)
+        self.assertFalse(self.service.view("zai").flow_ready)
 
     def test_rejected_credentials_are_retried_without_reconnect(self):
         provider = self.providers["claude"]
         provider.has_token = True
         provider.failure = ProviderError("Token rejected", "auth_required")
         self.service.tick("claude")
-        self.assertEqual(
-            self.service.view("claude")["connection"], "reconnect_required"
-        )
+        self.assertEqual(self.service.view("claude").connection, "reconnect_required")
         self.service.tick("claude")
         self.assertEqual(provider.reads, 1)
         provider.failure = None
@@ -206,8 +204,8 @@ class ServiceTests(unittest.TestCase):
         self.service.tick("claude")
         self.assertEqual(provider.reads, 2)
         state = self.service.view("claude")
-        self.assertEqual(state["connection"], "connected")
-        self.assertEqual(state["status"], "ok")
+        self.assertEqual(state.connection, "connected")
+        self.assertEqual(state.status, "ok")
 
     def test_failed_reconnect_keeps_working_connection_status(self):
         provider = self.providers["claude"]
@@ -223,10 +221,10 @@ class ServiceTests(unittest.TestCase):
         self.service.action("claude", "complete", "code#wrong", flow)
         self.service.tick("claude")
         state = self.service.view("claude")
-        self.assertEqual(state["status"], "ok")
-        self.assertEqual(state["message"], "Connected")
-        self.assertIsNone(state["retry_at"])
-        self.assertEqual(state["auth_message"], "Slow down")
+        self.assertEqual(state.status, "ok")
+        self.assertEqual(state.message, "Connected")
+        self.assertIsNone(state.retry_at)
+        self.assertEqual(state.auth_message, "Slow down")
 
     def test_unexpected_login_start_failure_ends_flow(self):
         def crash():
@@ -235,7 +233,7 @@ class ServiceTests(unittest.TestCase):
         self.providers["zai"].start_auth = crash
         self.service.action("zai", "connect")
         self.service.tick("zai")
-        self.assertEqual(self.service.view("zai")["flow_id"], "")
+        self.assertEqual(self.service.view("zai").flow_id, "")
 
     def test_rate_limited_round_with_reading_confirms_current(self):
         provider = self.providers["claude"]
@@ -245,10 +243,10 @@ class ServiceTests(unittest.TestCase):
         self.service.action("claude", "refresh")
         self.service.tick("claude")
         state = self.service.view("claude")
-        self.assertEqual(state["status"], "rate_limited")
-        self.assertIsNotNone(state["snapshot"])
-        self.assertIsNotNone(state["confirmed_at"])
-        self.assertTrue(state["available"])
+        self.assertEqual(state.status, "rate_limited")
+        self.assertIsNotNone(state.snapshot)
+        self.assertIsNotNone(state.confirmed_at)
+        self.assertTrue(state.available)
 
     def test_staleness_keys_on_confirmation_not_fetch(self):
         provider = self.providers["claude"]
@@ -258,14 +256,14 @@ class ServiceTests(unittest.TestCase):
         self.service.action("claude", "refresh")
         self.service.tick("claude")
         # A throttled round just confirmed the reading: not stale yet.
-        self.assertFalse(self.service.view("claude")["stale"])
+        self.assertFalse(self.service.view("claude").stale)
         # Three poll intervals without any confirmation flip it stale; a
         # non-ok status (here rate_limited) stays visible, only ok -> stale.
         self.service.states["claude"].confirmed -= 4 * self.service.poll_interval
         state = self.service.view("claude")
-        self.assertEqual(state["status"], "rate_limited")
-        self.assertTrue(state["stale"])
-        self.assertFalse(state["available"])
+        self.assertEqual(state.status, "rate_limited")
+        self.assertTrue(state.stale)
+        self.assertFalse(state.available)
 
     def test_failed_round_does_not_confirm_reading(self):
         provider = self.providers["claude"]
@@ -293,8 +291,8 @@ class ServiceTests(unittest.TestCase):
         self.service.tick("claude")
         self.service.action("claude", "disconnect")
         self.service.tick("claude")
-        self.assertIsNone(self.service.view("claude")["snapshot"])
-        self.assertEqual(self.service.view("claude")["connection"], "disconnected")
+        self.assertIsNone(self.service.view("claude").snapshot)
+        self.assertEqual(self.service.view("claude").connection, "disconnected")
 
 
 if __name__ == "__main__":

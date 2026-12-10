@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rootfs/app"))
 
 class ModelStorageTests(unittest.TestCase):
     def test_remaining_becomes_used_and_unknown_is_not_zero(self):
-        from models import UsageWindow, percentage_used
+        from models import Reading, Window, percentage_used
 
         self.assertEqual(percentage_used(78, remaining=True), 22)
         self.assertEqual(percentage_used(78), 78)
@@ -20,7 +20,7 @@ class ModelStorageTests(unittest.TestCase):
         for invalid in (True, float("nan"), "garbage", -1):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 percentage_used(invalid)
-        self.assertIsNone(UsageWindow("short", "Short window", None).used_percent)
+        self.assertIsNone(Reading(Window("short", "Short window"), None).used_percent)
 
     def test_private_storage_migrates_without_overwriting_newer_tokens(self):
         from storage import CredentialStore

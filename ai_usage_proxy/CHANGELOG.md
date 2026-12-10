@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2
+
+- **Changed:** internal restructuring with no change to MQTT topics, payloads, Home Assistant entities or the dashboard: typed provider views and options, window definitions separate from readings, and the MQTT side split into broker lookup, topic names, payloads, discovery and retained-topic tracking. Home Assistant receives every discovery config once more after the upgrade (same content, new key order)
+
 ## 2.2.1
 
 - **Fixed:** the dashboard's links take the standard `X-Forwarded-Prefix` header that Home Assistant Ingress sends since 2026.12; `X-Ingress-Path`, which Ingress stops sending in 2027.12, stays as the fallback for older versions

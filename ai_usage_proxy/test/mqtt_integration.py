@@ -10,8 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rootfs/app"))
 import paho.mqtt.client as mqtt
+from broker import Broker
 from config import load_options
 from mqtt_publisher import MqttPublisher
+from retained import RetainedTopics
 from service import UsageService
 from test_service import FakeProvider
 
@@ -47,14 +49,14 @@ def main():
             provider = FakeProvider(root, "claude")
             provider.has_token = True
             service = UsageService({"claude": provider})
-            options = load_options(root)
-            options.update(mqtt_host="127.0.0.1", mqtt_port=port)
-            publisher = MqttPublisher(options, root, service.action)
-            service.listeners.append(
-                lambda key: publisher.publish_provider(service.view(key))
+            publisher = MqttPublisher(
+                load_options(root),
+                RetainedTopics(root / "mqtt_manifest.json"),
+                broker=lambda: Broker("127.0.0.1", port, "", "", "Test broker"),
+                refresh=service.refresh,
             )
-            worker = threading.Thread(target=publisher.run, daemon=True)
-            worker.start()
+            service.subscribe(publisher.publish)
+            publisher.start()
             service.start()
             try:
                 wait_for(
@@ -76,10 +78,7 @@ def main():
                         "claude_short_used_percent/config"
                     ]
                 )
-                assert (
-                    config["unique_id"]
-                    == "ai_usage_proxy_claude_short_used_percent"
-                )
+                assert config["unique_id"] == "ai_usage_proxy_claude_short_used_percent"
                 assert config["availability"][0]["topic"] == "ai/usage/status"
                 reads = provider.reads
                 probe.publish(
@@ -101,7 +100,6 @@ def main():
             finally:
                 service.close()
                 publisher.close()
-                worker.join(timeout=2)
             wait_for(
                 lambda: messages.get("ai/usage/status") == "proxy offline",
                 "Process offline state missing",

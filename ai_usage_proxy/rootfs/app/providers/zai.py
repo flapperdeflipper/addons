@@ -8,13 +8,18 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from models import UsageSnapshot, UsageWindow, percentage_used
+from models import Reading, Role, UsageSnapshot, Window, percentage_used
 from storage import CredentialStore
 
 from providers.base import Provider, ProviderError
 from providers.http_client import HttpClient, require_success
 
 USAGE_URL = "https://api.z.ai/api/monitor/usage/quota/limit"
+# First-party-confirmed limit types and the windows they map to.
+QUOTAS = {
+    "TOKENS_LIMIT": Window("tokens", "5-hour", Role.SESSION, 18000),
+    "TIME_LIMIT": Window("mcp", "Monthly MCP"),
+}
 
 
 class ZaiProvider(Provider):
@@ -79,38 +84,21 @@ class ZaiProvider(Provider):
             raise ProviderError(
                 "z.ai did not return active subscription quotas", "unsupported"
             )
-        windows = []
-        seen: set[str] = set()
-        supported = {
-            "TOKENS_LIMIT": ("tokens", "5-hour", 18000, "session"),
-            "TIME_LIMIT": ("mcp", "Monthly MCP", None, "other"),
-        }
         try:
-            for item in limits:
-                if not isinstance(item, dict) or item.get("type") not in supported:
-                    raise ValueError()
-                window_id, label, duration, role = supported[item["type"]]
-                if window_id in seen:
-                    # Multiple token limits may encode new windows: do not collapse or mislabel.
-                    raise ValueError()
-                seen.add(window_id)
-                windows.append(
-                    UsageWindow(
-                        window_id,
-                        label,
-                        percentage_used(item.get("percentage")),
-                        duration,
-                        None,
-                        "default",
-                        role,
-                    )
-                )
-        except (TypeError, ValueError):
+            windows = [QUOTAS[item["type"]] for item in limits]
+            if len(set(windows)) != len(windows):
+                # Multiple token limits may encode new windows: do not collapse or mislabel.
+                raise ValueError("Repeated quota type")
+            readings = tuple(
+                Reading(window, percentage_used(item.get("percentage")))
+                for window, item in zip(windows, limits, strict=True)
+            )
+        except (KeyError, TypeError, ValueError):
             raise ProviderError(
                 "Connected; z.ai usage format needs a verified quota mapping",
                 "unsupported",
             ) from None
-        return UsageSnapshot(self.id, int(self.clock()), tuple(windows))
+        return UsageSnapshot(self.id, int(self.clock()), readings)
 
     def save_key(self, value: str) -> None:
         key = value.strip()

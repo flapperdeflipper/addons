@@ -3,7 +3,6 @@
 import json
 import sys
 import tempfile
-import threading
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
@@ -35,13 +34,10 @@ class WebTests(unittest.TestCase):
         self.server = make_server(
             self.service, Publisher(), ("127.0.0.1", 0), ("127.0.0.1",)
         )
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
+        self.server.start()
 
     def tearDown(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join()
+        self.server.close()
         self.service.close()
         self.tmp.cleanup()
 

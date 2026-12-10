@@ -1,5 +1,6 @@
 """Options compatibility and display/HA MQTT contracts."""
 
+import dataclasses
 import json
 import sys
 import tempfile
@@ -7,7 +8,15 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rootfs/app"))
-from models import UsageSnapshot, UsageWindow
+from config import load_options
+from models import Reading, UsageSnapshot
+from mqtt_publisher import MqttPublisher
+from providers.claude import WINDOWS
+from providers.zai import QUOTAS
+from retained import RetainedTopics
+from service import ProviderView
+
+FIVE_HOUR, WEEKLY = WINDOWS
 
 
 class FakeClient:
@@ -22,24 +31,38 @@ class FakeClient:
         self.subscriptions.append(topic)
 
 
-def view(used=22, reset=1800000000):
-    return {
-        "id": "claude",
-        "name": "Claude",
-        "status": "ok",
-        "message": "Connected",
-        "connection": "connected",
-        "available": True,
-        "stale": False,
-        "snapshot": UsageSnapshot(
-            "claude",
-            1700000000,
-            (
-                UsageWindow("five_hour", "5-hour", used, 18000, reset, role="session"),
-                UsageWindow("seven_day", "Weekly", 35, 604800, role="week"),
-            ),
-        ).public(),
-    }
+def view(used=22, reset=1800000000, **changes):
+    snapshot = UsageSnapshot(
+        "claude",
+        1700000000,
+        (Reading(FIVE_HOUR, used, reset), Reading(WEEKLY, 35)),
+    )
+    claude = ProviderView(
+        id="claude",
+        name="Claude",
+        auth_kind="authorization_code",
+        connection="connected",
+        status="ok",
+        message="Connected",
+        auth_message="",
+        snapshot=snapshot,
+        confirmed_at=None,
+        available=True,
+        stale=False,
+        busy=False,
+        retry_at=None,
+        flow_id="",
+        flow_ready=False,
+    )
+    return dataclasses.replace(claude, **changes)
+
+
+def zai_view(*readings):
+    return view(
+        id="zai",
+        name="z.ai",
+        snapshot=UsageSnapshot("zai", 1700000000, readings),
+    )
 
 
 class ConfigMqttTests(unittest.TestCase):
@@ -50,11 +73,28 @@ class ConfigMqttTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_options_defaults_and_secret_rejection(self):
-        from config import load_options
+    def publisher(self, client=None, *, owners=None, refresh=lambda _: None):
+        """A publisher, connected through its connect callback when given a client."""
+        publisher = MqttPublisher(
+            load_options(self.root),
+            RetainedTopics(self.root / "mqtt_manifest.json", owners),
+            broker=lambda: None,
+            refresh=refresh,
+        )
+        if client is not None:
+            publisher.on_connect(client, None, None, 0, None)
+        return publisher
 
+    def config(self, client, object_id, component="sensor"):
+        return json.loads(
+            client.messages[
+                f"homeassistant/{component}/ai_usage_proxy/{object_id}/config"
+            ]
+        )
+
+    def test_options_defaults_and_secret_rejection(self):
         opts = load_options(self.root)
-        self.assertEqual(opts["ai_topic_prefix"], "ai/usage")
+        self.assertEqual(opts.ai_topic_prefix, "ai/usage")
         (self.root / "options.json").write_text(
             json.dumps({"mqtt_password": "!secret missing"})
         )
@@ -62,32 +102,21 @@ class ConfigMqttTests(unittest.TestCase):
             load_options(self.root)
 
     def test_used_metrics_ai_identities_and_missing_value_cleanup(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        publisher = MqttPublisher(
-            load_options(self.root), self.root, lambda *_: None, client=client
-        )
-        publisher.connected = True
-        publisher.publish_provider(view())
+        publisher = self.publisher(client)
+        publisher.publish(view())
         self.assertEqual(client.messages["ai/usage/claude/session_percent"], "22")
         self.assertEqual(
             client.messages["ai/usage/claude/windows/five_hour/used_percent"], "22"
         )
-        payload = json.loads(
-            client.messages[
-                "homeassistant/sensor/ai_usage_proxy/"
-                "claude_five_hour_used_percent/config"
-            ]
-        )
+        payload = self.config(client, "claude_five_hour_used_percent")
         self.assertEqual(
             payload["unique_id"], "ai_usage_proxy_claude_five_hour_used_percent"
         )
         self.assertEqual(payload["state_topic"], "ai/usage/claude/state")
         self.assertIn("five_hour", payload["value_template"])
         self.assertEqual(payload["availability"][0]["topic"], "ai/usage/status")
-        publisher.publish_provider(view(used=None, reset=None))
+        publisher.publish(view(used=None, reset=None))
         self.assertEqual(client.messages["ai/usage/claude/session_percent"], "")
         self.assertEqual(
             client.messages["ai/usage/claude/windows/five_hour/used_percent"], ""
@@ -97,177 +126,107 @@ class ConfigMqttTests(unittest.TestCase):
         )
 
     def test_disconnect_clears_retained_values_across_publisher_restart(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        opts = load_options(self.root)
-        publisher = MqttPublisher(opts, self.root, lambda *_: None, client=client)
-        publisher.connected = True
-        publisher.publish_provider(view())
-        publisher = MqttPublisher(opts, self.root, lambda *_: None, client=client)
-        publisher.connected = True
-        state = view()
-        state.update(
-            snapshot=None,
-            available=False,
-            connection="disconnected",
-            status="disconnected",
+        self.publisher(client).publish(view())
+        self.publisher(client).publish(
+            view(
+                snapshot=None,
+                available=False,
+                connection="disconnected",
+                status="disconnected",
+            )
         )
-        publisher.publish_provider(state)
         self.assertEqual(
             client.messages["ai/usage/claude/windows/five_hour/used_percent"], ""
         )
         self.assertEqual(client.messages["ai/usage/claude/session_percent"], "")
 
     def test_unknown_reset_is_unavailable_in_discovery(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        pub = MqttPublisher(
-            load_options(self.root), self.root, lambda *_: None, client=client
-        )
-        pub.connected = True
-        pub.publish_provider(view(reset=None))
-        cfg = json.loads(
-            client.messages[
-                "homeassistant/sensor/ai_usage_proxy/"
-                "claude_five_hour_resets_at/config"
-            ]
-        )
+        self.publisher(client).publish(view(reset=None))
+        cfg = self.config(client, "claude_five_hour_resets_at")
         availability = json.dumps(cfg["availability"])
         self.assertIn("resets_at", availability)
         self.assertIn("is not none", availability)
 
     def test_unknown_reset_renders_none_instead_of_template_error(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        pub = MqttPublisher(
-            load_options(self.root), self.root, lambda *_: None, client=client
+        publisher = self.publisher(client)
+        publisher.publish(
+            zai_view(
+                Reading(QUOTAS["TIME_LIMIT"], 0),
+                Reading(QUOTAS["TOKENS_LIMIT"], 2),
+            )
         )
-        pub.connected = True
-        zai = {
-            "id": "zai",
-            "name": "z.ai",
-            "status": "ok",
-            "message": "Connected",
-            "connection": "connected",
-            "available": True,
-            "stale": False,
-            "snapshot": UsageSnapshot(
-                "zai",
-                1700000000,
-                (
-                    UsageWindow("mcp", "Monthly MCP", 0, None, role="other"),
-                    UsageWindow("tokens", "5-hour", 2, 18000, role="session"),
-                ),
-            ).public(),
-        }
-        pub.publish_provider(zai)
-        pub.publish_provider(view(reset=None))
-        cfg = json.loads(
-            client.messages[
-                "homeassistant/sensor/ai_usage_proxy/zai_tokens_resets_at/config"
-            ]
-        )
+        publisher.publish(view(reset=None))
+        cfg = self.config(client, "zai_tokens_resets_at")
         self.assertEqual(
             cfg["value_template"],
             '{{ (value_json.windows["tokens"].resets_at | int) | timestamp_utc '
-            'if value_json.windows["tokens"].resets_at is not none else \'None\' }}',
+            "if value_json.windows[\"tokens\"].resets_at is not none else 'None' }}",
         )
-        claude = json.loads(
-            client.messages[
-                "homeassistant/sensor/ai_usage_proxy/"
-                "claude_five_hour_resets_at/config"
-            ]
-        )
+        claude = self.config(client, "claude_five_hour_resets_at")
         self.assertIn("is not none else 'None'", claude["value_template"])
-        used = json.loads(
-            client.messages[
-                "homeassistant/sensor/ai_usage_proxy/zai_tokens_used_percent/config"
-            ]
-        )
+        used = self.config(client, "zai_tokens_used_percent")
         self.assertEqual(
             used["value_template"], '{{ value_json.windows["tokens"].used_percent }}'
         )
 
     def test_provider_diagnostics_sensors(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        pub = MqttPublisher(
-            load_options(self.root), self.root, lambda *_: None, client=client
-        )
-        pub.connected = True
-        pub.publish_provider(view())
-        status = json.loads(
-            client.messages["homeassistant/sensor/ai_usage_proxy/claude_status/config"]
-        )
+        self.publisher(client).publish(view())
+        status = self.config(client, "claude_status")
         self.assertEqual(status["unique_id"], "ai_usage_proxy_claude_status")
         self.assertEqual(status["state_topic"], "ai/usage/claude/status")
         self.assertEqual(status["availability"][0]["topic"], "ai/usage/status")
-        last_update = json.loads(
-            client.messages[
-                "homeassistant/sensor/ai_usage_proxy/claude_last_update/config"
-            ]
-        )
+        last_update = self.config(client, "claude_last_update")
         self.assertEqual(last_update["device_class"], "timestamp")
         self.assertIn("if value else 'None'", last_update["value_template"])
-        availability = json.loads(
-            client.messages[
-                "homeassistant/binary_sensor/ai_usage_proxy/"
-                "claude_availability/config"
-            ]
-        )
+        availability = self.config(client, "claude_availability", "binary_sensor")
         self.assertEqual(availability["payload_on"], "online")
         self.assertEqual(availability["payload_off"], "offline")
         self.assertEqual(availability["device_class"], "connectivity")
 
     def test_connect_publishes_process_status(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        pub = MqttPublisher(
-            load_options(self.root), self.root, lambda *_: None, client=client
-        )
-        pub._on_connect(client, None, None, 0, None)
+        self.publisher(client)
         # "starting" clears any retained crash will, then "ok" once the
         # bootstrap (discovery + views) finished.
         self.assertEqual(client.messages["ai/usage/status"], "ok")
-        config = json.loads(
-            client.messages["homeassistant/sensor/ai_usage_proxy/status/config"]
-        )
+        config = self.config(client, "status")
         self.assertEqual(config["unique_id"], "ai_usage_proxy_status")
         self.assertEqual(config["name"], "Status")
         self.assertEqual(config["state_topic"], "ai/usage/status")
+        self.assertEqual(client.subscriptions, ["ai/usage/+/command/refresh"])
+
+    def test_views_before_connect_are_published_on_connect(self):
+        client = FakeClient()
+        publisher = self.publisher()
+        publisher.publish(view())
+        self.assertEqual(client.messages, {})
+        publisher.on_connect(client, None, None, 0, None)
+        self.assertEqual(client.messages["ai/usage/claude/session_percent"], "22")
+
+    def test_close_marks_providers_and_process_offline(self):
+        client = FakeClient()
+        publisher = self.publisher(client)
+        publisher.publish(view())
+        publisher.close()
+        self.assertEqual(client.messages["ai/usage/claude/availability"], "offline")
+        self.assertEqual(client.messages["ai/usage/status"], "proxy offline")
 
     def test_new_provider_commands_need_no_publisher_changes(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         calls = []
-        pub = MqttPublisher(
-            load_options(self.root),
-            self.root,
-            lambda key, action: calls.append((key, action)),
-        )
+        publisher = self.publisher(refresh=calls.append)
 
         class Message:
             topic = "ai/usage/fourth_provider/command/refresh"
             retain = False
 
-        pub.on_message(None, None, Message())
-        self.assertEqual(calls, [("fourth_provider", "refresh")])
+        publisher.on_message(None, None, Message())
+        self.assertEqual(calls, ["fourth_provider"])
 
     def test_failed_retained_cleanup_is_retried_after_restart(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         class RejectOneClear(FakeClient):
             reject = True
 
@@ -282,26 +241,23 @@ class ConfigMqttTests(unittest.TestCase):
                 return super().publish(topic, payload, qos, retain)
 
         client = RejectOneClear()
-        options = load_options(self.root)
-        publisher = MqttPublisher(options, self.root, lambda *_: None, client=client)
-        publisher.connected = True
-        publisher.publish_provider(view())
-        state = view()
-        state["snapshot"]["windows"] = state["snapshot"]["windows"][:1]
-        publisher.publish_provider(state)
-        publisher = MqttPublisher(options, self.root, lambda *_: None, client=client)
-        publisher.connected = True
-        publisher.publish_provider(state)
+        publisher = self.publisher(client)
+        publisher.publish(view())
+        five_hour_only = view()
+        five_hour_only = dataclasses.replace(
+            five_hour_only,
+            snapshot=dataclasses.replace(
+                five_hour_only.snapshot, readings=five_hour_only.snapshot.readings[:1]
+            ),
+        )
+        publisher.publish(five_hour_only)
+        self.publisher(client).publish(five_hour_only)
         self.assertEqual(
             client.messages["ai/usage/claude/windows/seven_day/used_percent"], ""
         )
 
     def test_retired_provider_topics_are_cleared_and_forgotten(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         client = FakeClient()
-        options = load_options(self.root)
         # An earlier release tracked the OpenAI provider's retained topics.
         (self.root / "mqtt_manifest.json").write_text(
             json.dumps(
@@ -314,15 +270,7 @@ class ConfigMqttTests(unittest.TestCase):
                 }
             )
         )
-        publisher = MqttPublisher(
-            options,
-            self.root,
-            lambda *_: None,
-            providers=("claude", "zai"),
-            client=client,
-        )
-        publisher.connected = True
-        publisher.publish_provider(view())
+        self.publisher(client, owners=("claude", "zai")).publish(view())
         self.assertEqual(client.messages["ai/usage/openai/state"], "")
         self.assertEqual(
             client.messages["homeassistant/sensor/ai_usage_proxy/openai_status/config"],
@@ -332,9 +280,6 @@ class ConfigMqttTests(unittest.TestCase):
         self.assertEqual(list(manifest), ["claude"])
 
     def test_failed_retired_provider_clear_is_retried_after_restart(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         class RejectFirstClear(FakeClient):
             reject = True
 
@@ -351,57 +296,36 @@ class ConfigMqttTests(unittest.TestCase):
                 return super().publish(topic, payload, qos, retain)
 
         client = RejectFirstClear()
-        options = load_options(self.root)
         (self.root / "mqtt_manifest.json").write_text(
             json.dumps({"openai": ["ai/usage/openai/state"]})
         )
 
-        def make():
-            return MqttPublisher(
-                options,
-                self.root,
-                lambda *_: None,
-                providers=("claude", "zai"),
-                client=client,
-            )
-
-        publisher = make()
-        publisher.connected = True
-        publisher.publish_provider(view())
+        self.publisher(client, owners=("claude", "zai")).publish(view())
         # The rejected clear is neither delivered nor forgotten.
         self.assertNotIn("ai/usage/openai/state", client.messages)
         manifest = json.loads((self.root / "mqtt_manifest.json").read_text())
         self.assertEqual(manifest["openai"], ["ai/usage/openai/state"])
 
-        publisher = make()
-        publisher.connected = True
-        publisher.publish_provider(view())
+        self.publisher(client, owners=("claude", "zai")).publish(view())
         self.assertEqual(client.messages["ai/usage/openai/state"], "")
         manifest = json.loads((self.root / "mqtt_manifest.json").read_text())
         self.assertNotIn("openai", manifest)
 
     def test_retained_or_nonexact_commands_do_not_trigger_http_work(self):
-        from config import load_options
-        from mqtt_publisher import MqttPublisher
-
         calls = []
-        pub = MqttPublisher(
-            load_options(self.root),
-            self.root,
-            lambda key, action: calls.append((key, action)),
-        )
+        publisher = self.publisher(refresh=calls.append)
 
         class Message:
             topic = "ai/usage/zai/command/refresh"
             retain = True
 
-        pub.on_message(None, None, Message())
+        publisher.on_message(None, None, Message())
         self.assertFalse(calls)
         Message.retain = False
-        pub.on_message(None, None, Message())
-        self.assertEqual(calls, [("zai", "refresh")])
+        publisher.on_message(None, None, Message())
+        self.assertEqual(calls, ["zai"])
         Message.topic = "other/command/refresh"
-        pub.on_message(None, None, Message())
+        publisher.on_message(None, None, Message())
         self.assertEqual(len(calls), 1)
 
 
