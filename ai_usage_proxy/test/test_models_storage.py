@@ -22,6 +22,18 @@ class ModelStorageTests(unittest.TestCase):
                 percentage_used(invalid)
         self.assertIsNone(Reading(Window("short", "Short window"), None).used_percent)
 
+    def test_rolling_window_waits_for_first_use(self):
+        from models import Reading, Window
+
+        rolling = Window(
+            "five_hour", "5-hour", duration_seconds=18000, starts_on_use=True
+        )
+        self.assertFalse(Reading(rolling, 0).active)
+        self.assertFalse(Reading(rolling, None).active)
+        self.assertTrue(Reading(rolling, 0, 1800000000).active)
+        self.assertTrue(Reading(rolling, 2).active)
+        self.assertTrue(Reading(Window("mcp", "Monthly MCP"), 0).active)
+
     def test_private_storage_migrates_without_overwriting_newer_tokens(self):
         from storage import CredentialStore
 

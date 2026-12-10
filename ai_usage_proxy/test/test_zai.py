@@ -46,6 +46,54 @@ class ZaiTests(unittest.TestCase):
         self.assertEqual(by_id["mcp"].used_percent, 78)
         self.assertIsNone(by_id["tokens"].resets_at)
 
+    def upstream(self, *limits):
+        from providers.http_client import HttpResponse
+
+        class Upstream:
+            def request(self, *args, **kwargs):
+                return HttpResponse(
+                    200, {"success": True, "data": {"limits": list(limits)}}
+                )
+
+        return Upstream()
+
+    def test_next_reset_time_milliseconds_become_the_reset(self):
+        from providers.zai import ZaiProvider
+
+        self.store.write({"api_key": "my-key"})
+        snapshot = ZaiProvider(
+            self.store,
+            http=self.upstream(
+                {
+                    "type": "TIME_LIMIT",
+                    "percentage": 78,
+                    "nextResetTime": 1800000000123,
+                },
+                {"type": "TOKENS_LIMIT", "percentage": 22},
+            ),
+        ).fetch_usage()
+        by_id = {reading.window.id: reading for reading in snapshot.readings}
+        self.assertEqual(by_id["mcp"].resets_at, 1800000000)
+        self.assertIsNone(by_id["tokens"].resets_at)
+        self.assertTrue(by_id["tokens"].active)
+
+    def test_invalid_next_reset_time_is_unsupported(self):
+        from providers.base import ProviderError
+        from providers.zai import ZaiProvider
+
+        self.store.write({"api_key": "my-key"})
+        for value in ("1800000000123", True, 0, -1, float("inf")):
+            with self.subTest(value=value):
+                provider = ZaiProvider(
+                    self.store,
+                    http=self.upstream(
+                        {"type": "TIME_LIMIT", "percentage": 78, "nextResetTime": value}
+                    ),
+                )
+                with self.assertRaises(ProviderError) as error:
+                    provider.fetch_usage()
+                self.assertEqual(error.exception.status, "unsupported")
+
     def test_rejected_replacement_preserves_current_key(self):
         from providers.base import ProviderError
         from providers.http_client import HttpResponse

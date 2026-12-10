@@ -36,14 +36,19 @@ function age(timestamp) {
   if (seconds < 3600) return `Updated ${Math.floor(seconds / 60)}m ago`;
   return `Updated ${Math.floor(seconds / 3600)}h ago`;
 }
-function resetText(timestamp) {
+function formatDuration(seconds) {
+  const minutes = Math.ceil(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  return `${hours}h ${minutes % 60}m`;
+}
+function resetText({active, duration_seconds: duration, resets_at: timestamp}) {
+  // A window waiting for first use keeps its full length.
+  if (!active && duration) return `Resets in ${formatDuration(duration)} (not active)`;
   if (!timestamp) return 'Reset time unavailable';
   const seconds = timestamp - Date.now() / 1000;
   if (seconds <= 0) return 'Reset time passed; awaiting update';
-  if (seconds < 86400) {
-    const minutes = Math.ceil(seconds / 60);
-    return `Resets in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-  }
+  if (seconds < 86400) return `Resets in ${formatDuration(seconds)}`;
   return 'Resets ' + new Date(timestamp * 1000).toLocaleString(undefined,
     {weekday: 'long', hour: '2-digit', minute: '2-digit'});
 }
@@ -134,7 +139,7 @@ function renderMetric(window) {
   const fill = element('div', 'fill' + (value >= 100 ? ' full' : value >= 80 ? ' high' : ''));
   fill.style.width = known ? `${Math.min(100, Math.max(0, value))}%` : '0%';
   track.append(fill);
-  row.append(top, track, element('p', 'reset', resetText(window.resets_at)));
+  row.append(top, track, element('p', 'reset', resetText(window)));
   return row;
 }
 async function renderPanel(card) {

@@ -8,7 +8,7 @@ from service import ProviderView
 from topics import ProviderTopics
 
 # Window values that also get their own topic, for displays.
-WINDOW_METRICS = ("used_percent", "resets_at", "duration_seconds")
+WINDOW_METRICS = ("used_percent", "resets_at", "duration_seconds", "active")
 # Roles with a fixed alias topic, as long as one window holds the role.
 ALIAS_ROLES = (Role.SESSION, Role.WEEK)
 

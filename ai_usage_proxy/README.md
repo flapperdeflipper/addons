@@ -9,7 +9,7 @@ One Home Assistant add-on connects your AI subscriptions and publishes their usa
 Open **AI Usage Proxy** in the Home Assistant sidebar. The MQTT badge shows publishing health independently of the provider connections.
 
 - **Claude:** click Connect, open the authorization link, approve access, then paste the full `code#state` into the card. The proxy refreshes and persists rotating tokens automatically. Reconnect is needed only when authorization can no longer be renewed.
-- **z.ai:** click Connect and enter your **Personal Coding Plan API key**, then Save and test. A rejected replacement keeps the current key and readings. The confirmed legacy five-hour/MCP quotas are supported. New credit-based or ambiguous quota shapes show **Format unsupported**; weekly windows and reset times will appear only when their encoding has been verified. A key accepted by an explicit successful response can be saved even if its quota format is unsupported. [First-party quota implementation](https://github.com/zai-org/zai-coding-plugins/blob/64cebffd62b9ade133a473e5d169e0e8c895441c/plugins/glm-plan-usage/skills/usage-query-skill/scripts/query-usage.mjs).
+- **z.ai:** click Connect and enter your **Personal Coding Plan API key**, then Save and test. A rejected replacement keeps the current key and readings. The confirmed legacy five-hour/MCP quotas are supported, with reset times where z.ai sends them (`nextResetTime`, epoch milliseconds; so far only on the Monthly MCP quota). New credit-based or ambiguous quota shapes show **Format unsupported**; weekly windows will appear only when their encoding has been verified. A key accepted by an explicit successful response can be saved even if its quota format is unsupported. [First-party quota implementation](https://github.com/zai-org/zai-coding-plugins/blob/64cebffd62b9ade133a473e5d169e0e8c895441c/plugins/glm-plan-usage/skills/usage-query-skill/scripts/query-usage.mjs).
 
 **Manage connection** opens the account panel. Reconnect or Replace key changes only that provider. Disconnect proxy removes its local credentials/readings; it does not promise to revoke other sessions at the provider. Credentials are never returned in public status responses.
 
@@ -33,6 +33,7 @@ For example, per provider:
 | `ai/usage/claude/windows/five_hour/used_percent` | Number, for example `22` |
 | `ai/usage/claude/windows/five_hour/resets_at` | UTC epoch seconds, when supplied |
 | `ai/usage/claude/windows/five_hour/duration_seconds` | Reported window length, when supplied |
+| `ai/usage/claude/windows/five_hour/active` | `true` while the window runs, `false` while it waits for first use |
 | `ai/usage/claude/session_percent` | Percentage used for an identified short window |
 | `ai/usage/claude/week_percent` | Percentage used for an identified weekly window |
 | `ai/usage/claude/session_resets_at` | Reset epoch for that short window, when supplied |
@@ -43,6 +44,8 @@ For example, per provider:
 | `ai/usage/claude/command/refresh` | Publish any **non-retained** payload to request a reading |
 
 Window IDs are stable per upstream bucket. The example `five_hour` is not a guarantee that every account has that bucket. Additional buckets have their own window topics. Use the JSON state to discover the windows your account supplies; duration/reset may be `null`. Removed/unknown scalar values are cleared with retained empty payloads, never fake zero readings.
+
+Rolling windows (Claude's 5-hour and weekly, z.ai's 5-hour) start on first use. Until then they have no reset time, `active` is `false`, their Reset sensor reads unknown, and the dashboard shows the full window length with `(not active)`. A window counts as active once it has a reset time or usage above 0%, since z.ai has not been seen sending a reset time for its 5-hour quota. Calendar windows (z.ai's Monthly MCP) are always active. Home Assistant gets a `<provider> <window> Active` binary sensor per rolling window.
 
 A display can subscribe to `ai/usage/claude/session_percent` and `week_percent`, plus `last_update` and availability, to render short/weekly gauges. If those aliases are unavailable, select an explicit window from `state`. In the dashboard, expand **MQTT topics** to copy common topics.
 

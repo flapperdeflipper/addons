@@ -141,13 +141,53 @@ class ConfigMqttTests(unittest.TestCase):
         )
         self.assertEqual(client.messages["ai/usage/claude/session_percent"], "")
 
-    def test_unknown_reset_is_unavailable_in_discovery(self):
+    def test_unknown_reset_stays_available_in_discovery(self):
         client = FakeClient()
         self.publisher(client).publish(view(reset=None))
         cfg = self.config(client, "claude_five_hour_resets_at")
-        availability = json.dumps(cfg["availability"])
-        self.assertIn("resets_at", availability)
-        self.assertIn("is not none", availability)
+        # Availability follows the provider and the window, never the value:
+        # a null reset in a current reading reads as unknown.
+        self.assertEqual(
+            cfg["availability"][1]["value_template"],
+            "{{ 'online' if value_json.available and "
+            "\"five_hour\" in value_json.windows else 'offline' }}",
+        )
+
+    def test_active_flag_topics_state_and_binary_sensor(self):
+        client = FakeClient()
+        publisher = self.publisher(client)
+        publisher.publish(view(used=0, reset=None))
+        windows = "ai/usage/claude/windows"
+        self.assertEqual(client.messages[f"{windows}/five_hour/active"], "false")
+        self.assertEqual(client.messages[f"{windows}/seven_day/active"], "true")
+        state = json.loads(client.messages["ai/usage/claude/state"])
+        self.assertIs(state["windows"]["five_hour"]["active"], False)
+        self.assertNotIn("bucket_id", state["windows"]["five_hour"])
+        cfg = self.config(client, "claude_five_hour_active", "binary_sensor")
+        self.assertEqual(cfg["name"], "Claude 5-hour Active")
+        self.assertEqual(cfg["unique_id"], "ai_usage_proxy_claude_five_hour_active")
+        self.assertEqual(cfg["device_class"], "running")
+        self.assertEqual(
+            cfg["value_template"],
+            "{{ 'ON' if value_json.windows[\"five_hour\"].active else 'OFF' }}",
+        )
+        publisher.publish(view(used=0, reset=1800000000))
+        self.assertEqual(client.messages[f"{windows}/five_hour/active"], "true")
+
+    def test_calendar_window_is_active_without_a_sensor(self):
+        client = FakeClient()
+        self.publisher(client).publish(
+            zai_view(
+                Reading(QUOTAS["TIME_LIMIT"], 4, 1800000000),
+                Reading(QUOTAS["TOKENS_LIMIT"], 2),
+            )
+        )
+        self.assertEqual(client.messages["ai/usage/zai/windows/mcp/active"], "true")
+        self.assertNotIn(
+            "homeassistant/binary_sensor/ai_usage_proxy/zai_mcp_active/config",
+            client.messages,
+        )
+        self.assertEqual(client.messages["ai/usage/zai/windows/tokens/active"], "true")
 
     def test_unknown_reset_renders_none_instead_of_template_error(self):
         client = FakeClient()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+
+- **Fixed:** a Reset sensor turned unavailable whenever its window had no reset time, although the reading was current (Claude's 5-hour window while no session runs, both z.ai windows always). It reads unknown now; unavailable is left for a provider without a current reading or a window that is gone
+- **Fixed:** z.ai reset times: the Monthly MCP quota's `nextResetTime` (epoch milliseconds) fills its Reset sensor and dashboard row
+- **Add:** whether a window runs: `active` in each window of the JSON state, retained topic `ai/usage/<provider>/windows/<id>/active` (`true`/`false`) and a `<provider> <window> Active` binary sensor for rolling windows. A rolling window is active once it has a reset time or usage above 0%; calendar windows always are
+- **Changed:** the dashboard shows a window that waits for first use with its full length, for example `Resets in 5h 0m (not active)`
+- **Removed:** `bucket_id` from the windows in the JSON state; it was always `default`
+
 ## 2.2.2
 
 - **Changed:** internal restructuring with no change to MQTT topics, payloads, Home Assistant entities or the dashboard: typed provider views and options, window definitions separate from readings, and the MQTT side split into broker lookup, topic names, payloads, discovery and retained-topic tracking. Home Assistant receives every discovery config once more after the upgrade (same content, new key order)
