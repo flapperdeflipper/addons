@@ -1,6 +1,10 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 2026.12.11.1
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 2026.11.22.1
 
 - **Changed:** Mosquitto 2.0.22 -> 2.1.4. Websockets now use Mosquitto's built-in implementation; libwebsockets is no longer built.
