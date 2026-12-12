@@ -22,6 +22,16 @@
         "@opencode/cli"
       ],
       "automerge": false
+    },
+    {
+      "description": "mosquitto's Dockerfile appends -bookworm to GO_VERSION, so only bare X.Y.Z golang tags are valid. The preset's loose versioning otherwise picks any variant (1.27.5-bookworm, 1.27.5-trixie, ...) and the image pull fails (#403)",
+      "matchFileNames": [
+        "mosquitto/build.yaml"
+      ],
+      "matchPackageNames": [
+        "docker.io/library/golang"
+      ],
+      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/"
     }
   ]
 }
