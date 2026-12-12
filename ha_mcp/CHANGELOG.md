@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.4.0
 
 - **Changed** — the MCP endpoint moves from 8927 to 8931, in the container
