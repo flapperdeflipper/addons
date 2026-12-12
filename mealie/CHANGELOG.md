@@ -1,6 +1,10 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 1.1.3
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.1.2
 
 - **Changed** — automated dependency update (Renovate).
