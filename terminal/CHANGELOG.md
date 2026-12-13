@@ -1,3 +1,7 @@
+## 2.2.14
+
+- **Removed** — the agent guard's `chattr -i` rule (Claude Code hook and OpenCode policies): the protection it guarded is gone.
+
 ## 2.2.13
 
 - **Changed** — automated dependency update (Renovate).
