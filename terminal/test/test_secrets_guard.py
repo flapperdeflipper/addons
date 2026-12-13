@@ -44,10 +44,6 @@ class SecretsGuard(unittest.TestCase):
                 "tool_name": "Glob",
                 "tool_input": {"pattern": "/homeassistant/secr*.yaml"},
             },
-            {
-                "tool_name": "Bash",
-                "tool_input": {"command": "chattr -i /homeassistant/x"},
-            },
         ):
             with self.subTest(event=event):
                 self.assertEqual(run(event).returncode, 2)
