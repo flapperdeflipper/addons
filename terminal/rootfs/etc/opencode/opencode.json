@@ -13,7 +13,6 @@
     { "action": "tool.use", "resource": "*Application Support/ClaudeCode*", "effect": "deny" },
     { "action": "tool.use", "resource": "*/etc/claude-code*", "effect": "deny" },
     { "action": "tool.use", "resource": "*Application Support/opencode*", "effect": "deny" },
-    { "action": "tool.use", "resource": "*/etc/opencode*", "effect": "deny" },
-    { "action": "tool.use", "resource": "*chattr *-*i*", "effect": "deny" }
+    { "action": "tool.use", "resource": "*/etc/opencode*", "effect": "deny" }
   ]
 }

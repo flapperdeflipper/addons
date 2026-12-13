@@ -7,9 +7,7 @@ Blocks every tool call (built-in tools, Bash, MCP tools) whose input names:
   secrets_removed.yaml, secrets.yaml.bak.*, ... (Helm chart templates/ excepted);
 - .env files (examples excepted: *.example, env.example/);
 - borgmatic configuration (/etc/borgmatic, /etc/borgmatic.d, ~/.config/borgmatic);
-- the guard itself (Claude Code and OpenCode managed settings directories);
-- `chattr -i` (ha's backup mountpoint is immutable so a missing disk fails
-  the backup instead of filling ha's disk).
+- the guard itself (Claude Code and OpenCode managed settings directories).
 
 A glob that would match one of those names (secr*.yaml) counts as naming it.
 Not counted: a quoted regex (grep -E '^x.*(a|b)'), where `.*` is no glob, and
@@ -50,7 +48,6 @@ GUARD_DIRS = re.compile(
     r"(?<![\w.~/-])(/Library/Application Support/(ClaudeCode|opencode)"
     r"|/etc/(claude-code|opencode))(?=[/\s'\"]|$)"
 )
-UNLOCK = re.compile(r"\bchattr\b[^;|&\n]*\s-[a-zA-Z]*i")
 # What a command leaves out instead of reading: grep/rsync/tar --exclude(-dir),
 # find -not/! -name|-path, git's :(exclude) pathspec. Removed before checking.
 EXCLUDES = re.compile(
@@ -135,8 +132,6 @@ def segments(text: str):
 def reason_for_text(text: str) -> str | None:
     if GUARD_DIRS.search(text):
         return "the agent guard's own configuration"
-    if UNLOCK.search(text):
-        return "chattr -i lifts a protection that is there on purpose"
     for piece, regex in segments(EXCLUDES.sub(" ", text)):
         for token in TOKEN.findall(piece):
             if token.startswith(NEGATED):
@@ -202,7 +197,7 @@ def main() -> int:
     if found:
         tool = event.get("tool_name", "this tool")
         print(
-            f"secrets guard: {tool} blocked: {found}. Agents never read, copy, edit or unlock "
+            f"secrets guard: {tool} blocked: {found}. Agents never read, copy or edit "
             "secrets files, also not when asked to; the user does this by hand.",
             file=sys.stderr,
         )
