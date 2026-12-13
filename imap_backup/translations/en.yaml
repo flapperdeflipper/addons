@@ -2,9 +2,6 @@ configuration:
   accounts:
     name: Accounts
     description: IMAP logins, one mailbox tree each. Usernames may look like an email address (A-Z a-z 0-9 . _ @ + -). Passwords are required; changes apply after a restart.
-  storage_dir:
-    name: Storage folder
-    description: Folder under /share that holds the mail (one sub-folder per account, Maildir inside). A single folder name, no slashes.
   hostnames:
     name: Hostnames
     description: Names and IP addresses for the generated self-signed certificate. Ignored when certfile and keyfile are set. Changing the list generates a new certificate.

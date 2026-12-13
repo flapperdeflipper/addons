@@ -6,14 +6,13 @@ set -Eeuo pipefail
 # drag mailboxes or messages from another account onto this one). The Dovecot
 # config is static (/etc/dovecot/dovecot.conf); this script only prepares what
 # it points at, from /data/options.json:
-#   * /mail -> /share/<storage_dir>, one Maildir home per account (owned by vmail)
+#   * /mail -> /data/mail, one Maildir home per account (owned by vmail)
 #   * /run/imap_backup/passwd    accounts, SHA512-CRYPT hashed on every start
 #   * /run/imap_backup/{cert,key}.pem   /ssl/<certfile> or a self-signed cert
 #   * /run/imap_backup/debug.conf       only with `debug: true`
 # then execs dovecot in the foreground.
 
 OPTIONS_JSON="${OPTIONS_JSON:-/data/options.json}"
-SHARE_DIR="${SHARE_DIR:-/share}"
 SSL_DIR="${SSL_DIR:-/ssl}"
 STATE_DIR="${STATE_DIR:-/data}"
 RUN_DIR="/run/imap_backup"
@@ -27,7 +26,6 @@ SELF_SIGNED_DAYS=825
 RENEW_SECONDS=$((30 * 24 * 3600))
 
 USERNAME_RE='^[A-Za-z0-9][A-Za-z0-9._@+-]*$'
-STORAGE_DIR_RE='^[A-Za-z0-9][A-Za-z0-9._-]*$'
 HOSTNAME_RE='^[A-Za-z0-9*]([A-Za-z0-9.-]*[A-Za-z0-9])?$'
 IPV4_RE='^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
 
@@ -46,7 +44,6 @@ if grep -q '"!secret ' "${OPTIONS_JSON}"; then
     die "unresolved !secret reference in options: ${refs}"
 fi
 
-STORAGE_DIR="$(jq -r '.storage_dir // "imap_backup"' "${OPTIONS_JSON}")"
 CERTFILE="$(jq -r '.certfile // ""' "${OPTIONS_JSON}")"
 KEYFILE="$(jq -r '.keyfile // ""' "${OPTIONS_JSON}")"
 DEBUG="$(jq -r '.debug // false' "${OPTIONS_JSON}")"
@@ -55,8 +52,6 @@ HOSTNAMES=()
 [[ -z "${hostnames}" ]] || mapfile -t HOSTNAMES <<< "${hostnames}"
 ACCOUNT_COUNT="$(jq '.accounts // [] | length' "${OPTIONS_JSON}")"
 
-[[ "${STORAGE_DIR}" =~ ${STORAGE_DIR_RE} ]] \
-    || die "storage_dir '${STORAGE_DIR}' must be a single folder name under /share (A-Z a-z 0-9 . _ -)"
 (( ACCOUNT_COUNT > 0 )) || die "accounts must list at least one account"
 
 declare -A SEEN=()
@@ -71,10 +66,9 @@ for i in $(seq 0 $((ACCOUNT_COUNT - 1))); do
 done
 
 # ---------------------------------------------------------------------------
-# Storage: /share/<storage_dir>/<username>/Maildir
+# Storage: /data/mail/<username>/Maildir
 # ---------------------------------------------------------------------------
-[[ -d "${SHARE_DIR}" ]] || die "${SHARE_DIR} is not mounted"
-mail_root="${SHARE_DIR}/${STORAGE_DIR}"
+mail_root="${STATE_DIR}/mail"
 if [[ ! -d "${mail_root}" ]]; then
     install -d -m 0750 -o "${VMAIL_UID}" -g "${VMAIL_GID}" "${mail_root}"
     log "created ${mail_root}"

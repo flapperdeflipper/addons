@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- **Changed** — mail is stored in the add-on's own storage (`/data/mail/<account>/Maildir`) instead of `/share/<storage_dir>`, so it is backed up with the add-on and the running add-on no longer writes into Home Assistant's `share` backup.
+- **Removed** — the `storage_dir` option and the `/share` mapping. A leftover `storage_dir` in the configuration is ignored; the Supervisor logs a warning until the configuration is saved again.
+- **Upgrading** — the add-on does not move existing mail. Before updating, stop the add-on and move `/share/<storage_dir>` (default `imap_backup`) on the host to `mail` in the add-on's data folder (`apps/data/<repository>_imap_backup` in the Supervisor data directory), keeping its owner (uid/gid 5000). Then update and start the add-on. Without the move it starts with an empty store.
+
 ## 1.0.3
 
 - **Changed** — automated dependency update (Renovate).
