@@ -4,7 +4,7 @@ FROM ${BUILD_FROM}
 
 # Plain Alpine with Dovecot, no s6-overlay: run.sh prepares accounts, storage
 # and TLS, then execs dovecot in the foreground (Docker's init reaps).
-# vmail owns every mailbox; fixed ids so files on /share keep their owner
+# vmail owns every mailbox; fixed ids so files in /data keep their owner
 # across image rebuilds and on the hb mirror (rsync --numeric-ids).
 # hadolint ignore=DL3018
 RUN apk add --no-cache \

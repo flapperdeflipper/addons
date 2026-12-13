@@ -2,9 +2,9 @@
 
 A Dovecot IMAP server whose only job is to receive mail you copy into it. No
 SMTP, no delivery, no webmail: you add it as an account in Apple Mail, then copy
-mailboxes from your other accounts onto it. The messages land as Maildir under
-`/share`, one file per message, so incremental backups (borg, rsync, Home
-Assistant backups) only move what changed.
+mailboxes from your other accounts onto it. The messages land as Maildir in
+the add-on's own storage (`/data`), one file per message, so incremental
+backups (borg, rsync, Home Assistant backups) only move what changed.
 
 ## Setup
 
@@ -41,7 +41,6 @@ Create folders first with **Mailbox → New Mailbox…** (nested folders work).
 accounts:
   - username: backup
     password: "a long password"
-storage_dir: imap_backup
 hostnames:
   - homeassistant.local
 debug: false
@@ -52,8 +51,6 @@ debug: false
 - **accounts** — one login and mailbox tree each. Passwords are required,
   hashed into a passwd-file on every start (never logged). Removing an
   account only removes the login; its mail stays on disk.
-- **storage_dir** — folder under `/share` for the mail. Changing it starts
-  with an empty store; move the old folder yourself.
 - **hostnames** — names/IPs for the self-signed certificate.
 - **certfile / keyfile** — use a certificate from `/ssl` instead.
 - **debug** — auth and mailbox debug logging.
@@ -61,7 +58,7 @@ debug: false
 ## Storage
 
 ```
-/share/imap_backup/
+/data/mail/
   backup/                    one folder per account (owner uid 5000, "vmail")
     Maildir/
       cur/ new/ tmp/         INBOX
@@ -72,8 +69,9 @@ debug: false
 Folders on disk mirror the folders in the client (`/` separator, UTF-8 names).
 Every message is a single RFC 822 file, readable with any tool.
 
-Home Assistant's own backups include `/share`, so a large archive makes them
-large too. Exclude the folder there if another backup already covers it.
+The mail is part of the add-on's backup in Home Assistant, so a large archive
+makes that backup large too. Leave the add-on out of Home Assistant's backups
+if another backup already covers it.
 
 Deleting messages in the client deletes the files. Keep an independent
 versioned backup of the folder (borg, snapshots) if this is your only copy.

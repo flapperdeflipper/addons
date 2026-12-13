@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Smoke test for the IMAP Backup add-on image (needs Docker; not run by CI).
 
-Builds the image, starts it with a temporary /data and /share, and does what
+Builds the image, starts it with a temporary /data, and does what
 Apple Mail does when you drag mail onto the account: log in over TLS, list the
 special-use folders, create a nested folder, APPEND a message and read it back.
-Then checks the Maildir layout on "/share", that a wrong password is refused, and
+Then checks the Maildir layout in /data/mail, that a wrong password is refused, and
 that the self-signed certificate survives a restart.
 
     python3 -I imap_backup/test/smoke.py [--platform linux/amd64]
@@ -64,11 +64,11 @@ def peer_cert():
         return tls.getpeercert(binary_form=True)
 
 
-def start(name, data, share, platform):
+def start(name, data, platform):
     sh("docker", "rm", "-f", name, check=False)
     sh("docker", "run", "-d", "--init", "--name", name, *platform,
        "-p", f"127.0.0.1:{PORT}:993",
-       "-v", f"{data}:/data", "-v", f"{share}:/share", IMAGE)
+       "-v", f"{data}:/data", IMAGE)
     wait_for_port()
     time.sleep(1)
 
@@ -84,17 +84,15 @@ def main():
 
     name = "imap-backup-smoke"
     with tempfile.TemporaryDirectory() as tmp:
-        data, share = Path(tmp, "data"), Path(tmp, "share")
+        data = Path(tmp, "data")
         data.mkdir()
-        share.mkdir()
         (data / "options.json").write_text(json.dumps({
             "accounts": [{"username": USER, "password": PASSWORD}],
-            "storage_dir": "imap_backup",
             "hostnames": ["homeassistant.local", "192.168.1.10"],
             "debug": False,
         }))
         try:
-            start(name, data, share, platform)
+            start(name, data, platform)
 
             imap = connect()
             imap.login(USER, PASSWORD)
@@ -117,10 +115,10 @@ def main():
             imap.logout()
             print("ok: create nested folder, APPEND, FETCH round-trip")
 
-            maildir = share / "imap_backup" / USER / "Maildir" / "Archive" / "2019" / "Receipts.old"
+            maildir = data / "mail" / USER / "Maildir" / "Archive" / "2019" / "Receipts.old"
             files = list((maildir / "cur").iterdir()) + list((maildir / "new").iterdir())
             assert len(files) == 1, f"expected 1 message file under {maildir}, got {files}"
-            print("ok: message on disk at", files[0].relative_to(share))
+            print("ok: message on disk at", files[0].relative_to(data))
 
             try:
                 bad = connect()
@@ -130,7 +128,7 @@ def main():
                 print("ok: wrong password refused")
 
             cert = peer_cert()
-            start(name, data, share, platform)
+            start(name, data, platform)
             assert peer_cert() == cert, "certificate changed across restart"
             print("ok: self-signed certificate kept across restart")
 
@@ -146,9 +144,9 @@ def main():
             raise
         finally:
             sh("docker", "rm", "-f", name, check=False)
-            # Files on /share belong to vmail (5000); clean them up from inside.
+            # Mail files belong to vmail (5000); clean them up from inside.
             sh("docker", "run", "--rm", "-v", f"{tmp}:/t", "alpine:3.24.3",
-               "rm", "-rf", "/t/data", "/t/share", check=False)
+               "rm", "-rf", "/t/data", check=False)
     print("smoke test passed")
 
 
