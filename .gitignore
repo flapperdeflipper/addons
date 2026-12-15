@@ -132,3 +132,4 @@ node_modules/
 # Local WIP add-on trees, not for this repository
 syncthing-discovery/
 syncthing-relay/
+docs
