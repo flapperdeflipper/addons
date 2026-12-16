@@ -56,7 +56,7 @@ ARG LITELLM_LENS_PLUGINS_REF=49ba6ebd9cb29e162b06423cc661ff47740a0f50
 # renovate: datasource=github-releases depName=tsl0922/ttyd
 ARG TTYD_VERSION=1.7.7
 # renovate: datasource=github-releases depName=mikefarah/yq
-ARG YQ_VERSION=v4.54.3
+ARG YQ_VERSION=v4.55.1
 # renovate: datasource=github-releases depName=sigstore/cosign
 ARG COSIGN_VERSION=v3.1.6
 
