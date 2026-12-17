@@ -1,0 +1,50 @@
+---
+name: "soju"
+slug: soju
+description: >-
+  An IRC bouncer (soju): stays connected to your IRC networks, keeps the
+  history and replays what you missed to every client you connect.
+version: "1.0.0"
+image: flapperdeflipper/addon-soju
+url: "https://github.com/flapperdeflipper/addons/tree/main/soju"
+arch:
+  - amd64
+startup: services
+boot: auto
+ports:
+  6697/tcp: 6697
+ports_description:
+  6697/tcp: "IRC over TLS"
+watchdog: "tcp://[HOST]:[PORT:6697]"
+map:
+  - ssl
+# Users, networks and messages live in one SQLite file. A cold backup stops the
+# add-on first, so the database is never copied mid-write.
+backup: cold
+options:
+  # Bouncer logins, created on start when they don't exist yet. An existing
+  # user is never changed from here: use BouncerServ.
+  users:
+    - username: ""
+      # A !secret <key> value resolves from secrets.yaml.
+      password: ""
+      admin: true
+  # Names for the self-signed certificate. The first one is also the server
+  # name soju presents to clients.
+  hostnames:
+    - homeassistant.local
+  # Proxies (IP or CIDR) whose PROXY protocol header is trusted. Empty = none.
+  accept_proxy_ip: []
+schema:
+  users:
+    - username: str
+      password: password?
+      admin: bool
+  hostnames:
+    - str
+  certfile: str?
+  keyfile: str?
+  accept_proxy_ip:
+    - str
+  # Unset = keep messages forever.
+  message_expiry_days: "int(1,)?"
