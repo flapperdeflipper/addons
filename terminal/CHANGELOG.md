@@ -1,3 +1,7 @@
+## 2.2.17
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 2.2.16
 
 - **Changed** — automated dependency update (Renovate).
