@@ -10,6 +10,8 @@ My personal home-assistant addons
 
 [Mealie](mealie/DOCS.md) is a recipe manager and meal planner with a phone-friendly web app, OIDC login and AI recipe import.
 
+[soju](soju/README.md) is an IRC bouncer that stays connected to your IRC networks and gives every client the history it missed.
+
 [Terminal](terminal/DOCS.md) is a personal bash and vim environment with your dotfiles and toolset, Claude Code, and OpenCode's terminal interface for an OpenCode server elsewhere on your network.
 
 ## Install

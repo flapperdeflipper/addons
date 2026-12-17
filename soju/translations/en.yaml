@@ -1,0 +1,21 @@
+configuration:
+  users:
+    name: Users
+    description: Bouncer logins, created on start when they don't exist yet. Names may use A-Z a-z 0-9 . _ -, passwords are at most 72 bytes. Existing users are never changed or removed from here; use BouncerServ for that.
+  hostnames:
+    name: Hostnames
+    description: Names and IP addresses for the generated self-signed certificate. The first one is also the server name soju presents. Changing the list generates a new certificate.
+  certfile:
+    name: Certificate file
+    description: Certificate (full chain) in /ssl, e.g. fullchain.pem. Leave empty for a self-signed certificate.
+  keyfile:
+    name: Private key file
+    description: Private key in /ssl, e.g. privkey.pem. Set together with certfile.
+  accept_proxy_ip:
+    name: Trusted proxies
+    description: IP addresses or CIDRs of proxies whose PROXY protocol header is trusted for the client address. Leave empty without a proxy.
+  message_expiry_days:
+    name: Message expiry (days)
+    description: Delete messages older than this many days. Leave empty to keep them forever.
+network:
+  6697/tcp: IRC over TLS
