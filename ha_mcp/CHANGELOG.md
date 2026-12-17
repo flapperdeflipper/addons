@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.4
+
+- **Security** — cross-spawn 7.1.2 and, for the tests only, vite 8.4.4. The
+  cross-spawn advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f) only affect Windows; vite (GHSA-p4f5-76q4-ffq7) is not
+  in the image.
+
 ## 1.4.3
 
 - **Changed** — automated dependency update (Renovate).
