@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.5
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.4.4
 
 - **Security** — cross-spawn 7.1.2 and, for the tests only, vite 8.4.4. The
