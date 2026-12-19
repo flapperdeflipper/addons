@@ -4,7 +4,7 @@ slug: soju
 description: >-
   An IRC bouncer (soju): stays connected to your IRC networks, keeps the
   history and replays what you missed to every client you connect.
-version: "1.0.0"
+version: "1.0.1"
 image: flapperdeflipper/addon-soju
 url: "https://github.com/flapperdeflipper/addons/tree/main/soju"
 arch:
