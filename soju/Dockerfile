@@ -1,5 +1,5 @@
 # https://developers.home-assistant.io/docs/add-ons/configuration#add-on-dockerfile
-ARG BUILD_FROM=alpine:3.25.0
+ARG BUILD_FROM=alpine:3.25.1
 FROM ${BUILD_FROM}
 
 # Plain Alpine with soju, no s6-overlay: run.sh prepares the config, TLS and
