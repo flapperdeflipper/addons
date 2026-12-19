@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.1.0
 
 - **Changed** — mail is stored in the add-on's own storage (`/data/mail/<account>/Maildir`) instead of `/share/<storage_dir>`, so it is backed up with the add-on and the running add-on no longer writes into Home Assistant's `share` backup.
