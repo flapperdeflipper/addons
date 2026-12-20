@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.6
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 1.4.5
 
 - **Changed** — automated dependency update (Renovate).
