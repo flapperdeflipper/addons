@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.10.1
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 3.10.0
 
 - **Removed** — the docstore MCP endpoint (port 5985, `docstore/`) and the `docstore` option. Agents use an external MCP hub's docstore module, which works on the same databases over port 5984 and runs the TTL sweeper; the add-on's endpoint has had no requests since the old LLM add-ons were removed. `/config/couchdb/docstore/` can be deleted by hand.
