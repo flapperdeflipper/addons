@@ -1,6 +1,10 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 2026.12.27.1
+
+- **Changed** — automated dependency update (Renovate).
+
 ## 2026.12.12.1
 
 - **Changed** — automated dependency update (Renovate).
