@@ -73,7 +73,7 @@ RUN set -x \
  && cd /app/plugin \
  && export CGO_CFLAGS="-I/app -I/usr/lib/include -I/usr/local/include -I/app/mosq/lib -I/app/mosq/src -I /app/mosq/include -fPIC" \
  && export CGO_LDFLAGS="-shared" \
- && make -j "$( nproc )"
+ && make -j "$( nproc )" CFLAGS="${CGO_CFLAGS}"
 
 
 ################################################################################
