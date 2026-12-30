@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 ## 2026.12.27.1
 
 - **Changed** — automated dependency update (Renovate).
+- **Fixed:** the auth plugin build passes the Mosquitto header paths to the plugin's Makefile, which 3.7.0 needs to compile.
 
 ## 2026.12.12.1
 
